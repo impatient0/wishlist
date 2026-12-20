@@ -1,2 +1,10 @@
 .worktrees/
 .rig/deny.local
+.local/
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+data/
+
