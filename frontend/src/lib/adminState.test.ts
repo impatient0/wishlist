@@ -12,6 +12,7 @@ import {
   itemToFormValues,
   parsePriceInput,
   parseTagsInput,
+  resolveViewPreviewMode,
   switchViewSelectionMode,
   toggleExcludedItem,
   toggleFilterTagToken,
@@ -378,5 +379,62 @@ describe('view builder state and live draft preview', () => {
     const result = evaluateViewPreviewDraft(catalog, draft, rates, null);
     expect(result.items).toEqual([]);
     expect(result.missingFxCurrencies).toEqual(['KZT', 'RUB', 'USD']);
+  });
+
+  it('never falls back to stale or draft items when a saved preview fetch fails', () => {
+    expect(
+      resolveViewPreviewMode({
+        hasSavedView: false,
+        isDirty: true,
+        previewLoading: false,
+        previewError: '☞ failed',
+        hasServerItems: true,
+      }),
+    ).toBe('draft');
+    expect(
+      resolveViewPreviewMode({
+        hasSavedView: true,
+        isDirty: true,
+        previewLoading: false,
+        previewError: '☞ failed',
+        hasServerItems: false,
+      }),
+    ).toBe('draft');
+    expect(
+      resolveViewPreviewMode({
+        hasSavedView: true,
+        isDirty: false,
+        previewLoading: true,
+        previewError: null,
+        hasServerItems: true,
+      }),
+    ).toBe('loading');
+    expect(
+      resolveViewPreviewMode({
+        hasSavedView: true,
+        isDirty: false,
+        previewLoading: false,
+        previewError: '☞ FX unavailable',
+        hasServerItems: false,
+      }),
+    ).toBe('error');
+    expect(
+      resolveViewPreviewMode({
+        hasSavedView: true,
+        isDirty: false,
+        previewLoading: false,
+        previewError: null,
+        hasServerItems: true,
+      }),
+    ).toBe('saved');
+    expect(
+      resolveViewPreviewMode({
+        hasSavedView: true,
+        isDirty: false,
+        previewLoading: false,
+        previewError: null,
+        hasServerItems: false,
+      }),
+    ).toBe('loading');
   });
 });

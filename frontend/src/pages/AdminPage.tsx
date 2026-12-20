@@ -48,7 +48,7 @@ interface AdminPageProps {
   onToast: (message: string) => void;
 }
 
-type AuthState = 'checking' | 'unauthenticated' | 'authenticated';
+type AuthState = 'checking' | 'error' | 'unauthenticated' | 'authenticated';
 type AdminSectionTab = 'items' | 'views';
 
 // DESIGN.md §1, §4, §5.3–§5.10 & ADRs 0003/0004/0006/0007: spoiler-free owner admin ledger SPA.
@@ -65,6 +65,8 @@ export function AdminPage({
   const today = useMemo(() => new Date(), []);
 
   const [authState, setAuthState] = useState<AuthState>('checking');
+  const [sessionCheckSeq, setSessionCheckSeq] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [sectionTab, setSectionTab] = useState<AdminSectionTab>('items');
 
@@ -76,6 +78,7 @@ export function AdminPage({
   const [ledgerItems, setLedgerItems] = useState<AdminItemDto[]>([]);
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [ledgerRefreshSeq, setLedgerRefreshSeq] = useState(0);
 
   // Full active catalog (unfiltered) for View Builder overrides, live preview, and tag rubrics.
@@ -123,6 +126,8 @@ export function AdminPage({
     setCurrencies(null);
     setFxError(null);
     setLedgerError(null);
+    setCatalogError(null);
+    setSigningOut(false);
     setItemModalOpen(false);
     setEditingItem(null);
     setGuardItem(null);
@@ -140,9 +145,10 @@ export function AdminPage({
     setAuthState('unauthenticated');
   }, [clearAdminData]);
 
-  // Initial session probe on /admin mount.
+  // Initial session probe on /admin mount (retries when sessionCheckSeq increments).
   useEffect(() => {
     const controller = new AbortController();
+    setAuthState('checking');
     void (async () => {
       try {
         const res = await fetchAdminSession(controller.signal);
@@ -151,12 +157,12 @@ export function AdminPage({
         }
       } catch {
         if (!controller.signal.aborted) {
-          setAuthState('unauthenticated');
+          setAuthState('error');
         }
       }
     })();
     return () => controller.abort();
-  }, []);
+  }, [sessionCheckSeq]);
 
   const loadBootstrapData = useCallback(
     async (signal?: AbortSignal) => {
@@ -174,6 +180,7 @@ export function AdminPage({
         setViews(viewsRes.views);
         setCurrencies(fxRes);
         setFxError(null);
+        setCatalogError(null);
       } catch (err) {
         if (signal?.aborted) {
           return;
@@ -182,7 +189,7 @@ export function AdminPage({
           handleUnauthorized();
           return;
         }
-        setLedgerError(`☞ ${dictRef.current.actionFailed}`);
+        setCatalogError(dictRef.current.adminRefreshFailed);
       } finally {
         if (!signal?.aborted) {
           setViewsLoading(false);
@@ -200,12 +207,16 @@ export function AdminPage({
       ]);
       setCatalogTagsSource(allItemsRes.items);
       setViews(viewsRes.views);
+      setCatalogError(null);
     } catch (err) {
       if (isUnauthorizedError(err)) {
         handleUnauthorized();
+        return;
       }
+      setCatalogError(dictRef.current.adminRefreshFailed);
+      onToast(dictRef.current.adminRefreshFailed.replace(/^☞\s*/, '').toUpperCase());
     }
-  }, [handleUnauthorized]);
+  }, [handleUnauthorized, onToast]);
 
   // Load views, full active catalog, and FX status when authenticated.
   useEffect(() => {
@@ -275,16 +286,23 @@ export function AdminPage({
   }, []);
 
   const handleSignOut = useCallback(async () => {
+    setSigningOut(true);
     try {
       await logoutAdmin();
-    } catch {
-      // Clear client state even if session was already cleared server-side.
+    } catch (err) {
+      setSigningOut(false);
+      if (isUnauthorizedError(err)) {
+        handleUnauthorized();
+        return;
+      }
+      onToast(dictRef.current.adminSignOutFailed);
+      return;
     }
     clearAdminData();
     setSessionNotice(null);
     setAuthState('unauthenticated');
     onToast(dictRef.current.adminSignedOutToast);
-  }, [clearAdminData, onToast]);
+  }, [clearAdminData, handleUnauthorized, onToast]);
 
   const handleRefreshFx = useCallback(async () => {
     setFxRefreshing(true);
@@ -491,6 +509,37 @@ export function AdminPage({
     );
   }
 
+  if (authState === 'error') {
+    return (
+      <main className="page-shell">
+        <div className="admin-folio t-label t-ink2">
+          <span>{formatLongDate(today, locale)}</span>
+          <span>{dict.adminLedger}</span>
+          <span className="inline-flex items-center gap-3">
+            <LangToggle locale={locale} onToggle={onToggleLocale} />
+            <ModeToggle locale={locale} mode={mode} onToggle={onToggleMode} />
+          </span>
+        </div>
+        <div className="oxford" />
+        <h1 className="t-display-900 masthead-title">{dict.adminTitle}</h1>
+        <div className="oxford" />
+        <section className="admin-login-box text-center">
+          <p className="t-verm text-[15px] mb-5" role="alert">
+            {dict.adminSessionCheckError}
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setSessionCheckSeq((seq) => seq + 1)}
+          >
+            {dict.retry}
+          </button>
+        </section>
+        <ColophonFooter locale={locale} showApprox={false} leftText={dict.adminLedger} />
+      </main>
+    );
+  }
+
   if (authState === 'unauthenticated') {
     return (
       <AdminLoginView
@@ -509,7 +558,12 @@ export function AdminPage({
       <div className="admin-folio t-label t-ink2">
         <span>{formatLongDate(today, locale)}</span>
         <span>{dict.adminLedger}</span>
-        <button type="button" className="link link-plain t-label" onClick={handleSignOut}>
+        <button
+          type="button"
+          className="link link-plain t-label"
+          disabled={signingOut}
+          onClick={handleSignOut}
+        >
           {dict.adminSignOut}
         </button>
       </div>
@@ -560,6 +614,24 @@ export function AdminPage({
           {dict.adminTabViews}
         </button>
       </div>
+
+      {catalogError ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 pt-3"
+          role="alert"
+        >
+          <p className="t-verm text-[14px]">{catalogError}</p>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              void refreshCatalogAndViews();
+            }}
+          >
+            {dict.retry}
+          </button>
+        </div>
+      ) : null}
 
       {ledgerError && sectionTab === 'items' ? (
         <p className="t-verm text-[14px] pt-3" role="alert">

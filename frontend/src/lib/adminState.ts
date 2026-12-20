@@ -590,6 +590,28 @@ export interface DraftPreviewResult {
   missingFxCurrencies: string[];
 }
 
+export type ViewPreviewDisplayMode = 'loading' | 'error' | 'saved' | 'draft';
+
+// Never fall back to stale server items or draft math when an authoritative saved preview fetch fails.
+export function resolveViewPreviewMode(params: {
+  hasSavedView: boolean;
+  isDirty: boolean;
+  previewLoading: boolean;
+  previewError: string | null;
+  hasServerItems: boolean;
+}): ViewPreviewDisplayMode {
+  if (!params.hasSavedView || params.isDirty) {
+    return 'draft';
+  }
+  if (params.previewLoading) {
+    return 'loading';
+  }
+  if (params.previewError !== null) {
+    return 'error';
+  }
+  return params.hasServerItems ? 'saved' : 'loading';
+}
+
 // Client-side draft view evaluator mirroring ADR 0003 semantics verbatim (zero reservation state).
 export function evaluateViewPreviewDraft(
   catalogItems: readonly AdminItemDto[],

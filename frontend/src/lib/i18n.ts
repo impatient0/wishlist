@@ -93,7 +93,10 @@ export interface Dictionary {
   readonly adminSignIn: string;
   readonly adminSigningIn: string;
   readonly adminSignOut: string;
+  readonly adminSignOutFailed: string;
   readonly adminSessionExpired: string;
+  readonly adminSessionCheckError: string;
+  readonly adminRefreshFailed: string;
   readonly adminAuthInvalid: string;
   readonly adminAuthRequired: string;
   readonly adminAuthRateLimited: string;
@@ -290,7 +293,10 @@ const RU: Dictionary = {
   adminSignIn: 'Войти',
   adminSigningIn: 'Входим…',
   adminSignOut: 'Выйти',
+  adminSignOutFailed: 'НЕ УДАЛОСЬ ВЫЙТИ · СЕАНС ВСЁ ЕЩЁ АКТИВЕН',
   adminSessionExpired: '☞ Сеанс истёк — войдите снова.',
+  adminSessionCheckError: '☞ Не удалось проверить сеанс. Проверьте соединение и попробуйте снова.',
+  adminRefreshFailed: '☞ Не удалось обновить список подарков и подборок. Показаны прежние данные.',
   adminAuthInvalid: '☞ Неверный пароль.',
   adminAuthRequired: '☞ Введите пароль.',
   adminAuthRateLimited: '☞ Слишком много попыток входа. Подождите немного и попробуйте снова.',
@@ -496,7 +502,10 @@ const EN: Dictionary = {
   adminSignIn: 'Sign in',
   adminSigningIn: 'Signing in…',
   adminSignOut: 'Sign out',
+  adminSignOutFailed: 'SIGN-OUT FAILED · SESSION IS STILL ACTIVE',
   adminSessionExpired: '☞ Session expired — please sign in again.',
+  adminSessionCheckError: '☞ Could not verify your session. Check your connection and try again.',
+  adminRefreshFailed: '☞ Could not refresh gifts and views. Showing previously loaded data.',
   adminAuthInvalid: '☞ Incorrect password.',
   adminAuthRequired: '☞ Enter your password.',
   adminAuthRateLimited: '☞ Too many sign-in attempts. Please wait a moment and try again.',

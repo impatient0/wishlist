@@ -14,6 +14,7 @@ import {
   isUnauthorizedError,
   isViewDraftRuleDirty,
   parseTagsInput,
+  resolveViewPreviewMode,
   switchViewSelectionMode,
   toggleExcludedItem,
   toggleFilterTagToken,
@@ -102,6 +103,8 @@ export function ViewBuilder({
   // Fetch authoritative server preview for saved views whenever not dirty or currency changes.
   useEffect(() => {
     if (savedView === null || isDirty) {
+      setPreviewError(null);
+      setPreviewLoading(false);
       return;
     }
 
@@ -124,6 +127,7 @@ export function ViewBuilder({
         if (controller.signal.aborted) {
           return;
         }
+        setServerPreviewItems(null);
         setPreviewLoading(false);
         if (isUnauthorizedError(err)) {
           onUnauthorized();
@@ -153,8 +157,19 @@ export function ViewBuilder({
     [activeCatalog, values, fxRates, displayCurrencyParam],
   );
 
-  const usingSavedPreview = savedView !== null && !isDirty && serverPreviewItems !== null;
-  const previewItems = usingSavedPreview ? serverPreviewItems : draftPreview.items;
+  const previewMode = resolveViewPreviewMode({
+    hasSavedView: savedView !== null,
+    isDirty,
+    previewLoading,
+    previewError,
+    hasServerItems: serverPreviewItems !== null,
+  });
+  const previewItems =
+    previewMode === 'saved'
+      ? (serverPreviewItems ?? [])
+      : previewMode === 'draft'
+        ? draftPreview.items
+        : [];
 
   const filteredCatalog = useMemo(() => {
     const q = overrideFilter.trim().toLowerCase();
@@ -564,7 +579,9 @@ export function ViewBuilder({
 
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
             <span className="t-mono text-[13px] t-ink2">
-              {dict.itemsCount(previewItems.length)}
+              {previewMode === 'saved' || previewMode === 'draft'
+                ? dict.itemsCount(previewItems.length)
+                : '—'}
             </span>
 
             <div className="cur-strip" role="group" aria-label={dict.curLabel}>
@@ -582,19 +599,35 @@ export function ViewBuilder({
             </div>
           </div>
 
-          {previewError ? (
-            <p className="t-verm text-[13px] mb-2" role="alert">
-              {previewError}
-            </p>
-          ) : null}
-
-          {isDirty && draftPreview.missingFxCurrencies.length > 0 ? (
+          {previewMode === 'draft' && draftPreview.missingFxCurrencies.length > 0 ? (
             <p className="t-verm text-[13px] mb-2" role="alert">
               {dict.adminViewPreviewMissingFx(draftPreview.missingFxCurrencies.join(', '))}
             </p>
           ) : null}
 
-          {previewLoading && !isDirty ? (
+          {previewMode === 'error' ? (
+            <div className="py-4 space-y-3" role="alert">
+              <p className="t-verm text-[13px]">{previewError}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setPreviewRefreshSeq((seq) => seq + 1)}
+                >
+                  {dict.retry}
+                </button>
+                {previewCurrency !== 'ORIG' ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setPreviewCurrency('ORIG')}
+                  >
+                    {dict.orig}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : previewMode === 'loading' ? (
             <p className="italic t-ink2 py-6 text-center">{dict.loading}</p>
           ) : previewItems.length === 0 ? (
             <p className="italic t-ink2 py-6">{dict.adminViewPreviewEmpty}</p>
