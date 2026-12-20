@@ -104,23 +104,28 @@ Rules:
 
 ## 5. Components
 
-### 5.1 Masthead & Dateline (public page)
+### 5.1 Masthead, Sub-bar & Colophon (public page)
 
-- Top line (labels style, `--ink-2`):
-  localized date on the left, item count on the right (e.g. «20 декабря 2026» · «7 позиций»), with the language and mode toggles at the far right.
-- Title: the view name in Playfair Display 900, 40–56px desktop / 30–36px mobile, centred.
-- Oxford rule underneath.
-- Lede: the view description in PT Serif italic, 17px, centred, max 60ch.
-- Standfirst (optional):
-  budget bounds in JetBrains Mono, e.g. «Бюджет · до 3 000 ₽».
+- **Top folio strip** (labels style, `--ink-2`):
+  localized date on the left (e.g. «20 декабря 2026»), «Частное издание» / "Private edition" in the centre on desktop, and the language/mode toggles (`РУС / ENG`, `День / Ночь`) on the right.
+- **Title:**
+  the view name in Playfair Display 900, 40–56px desktop / 30–36px mobile, centred, framed above and below by Oxford rules.
+- **Broadsheet sub-bar:**
+  a tight single-ruled bar directly beneath the lower Oxford rule carrying the item count and optional budget bounds in JetBrains Mono on the left (e.g. «Бюджет · до 3 000 ₽ · 4 позиции» or «6 позиций») and the miniature perforated recovery ticket stub on the right (see [Perforated Recovery Stub & Sticker](#57-perforated-recovery-stub--sticker)).
+- **Lede (optional):**
+  rendered **only** when `view.description` is non-empty — PT Serif italic, 17px, centred, `max-width: 72ch` with `text-wrap: balance`.
+  When `view.description` is blank, omit the lede block completely.
+- **Footer (book colophon):**
+  beneath an Oxford rule, plain editorial copy with zero technical jargon:
+  «Частный список · доступ по прямой ссылке» / "Private list · direct link only" on the left, and `§ <year>` on the right (appending «Курсы ориентировочные» / "Converted prices are approximate" only when a display currency is active; never display upstream FX provider names, refresh timestamps, or HTTP header details).
 
 ### 5.2 Item Entry (public grid cell)
 
 Top to bottom:
 
-1. **Number** — `№ 01` in JetBrains Mono 12px, `--ink-2`, top-left of the cell.
-2. **Photo** (if present) — 4:3, `object-fit: cover`, framed by a 1px ink rule, followed by a caption line in labels style:
-   shop domain + ` ↗` (outbound link with `rel="noreferrer noopener"`).
+1. **Number & rubric** — `№ 01` in JetBrains Mono 12px (`--ink-2`) on the left, first tag in labels style on the right.
+2. **Photo or placeholder plate** — 4:3, `object-fit: cover`, framed by a 1px ink rule, followed by a uniform-height caption line in labels style showing the shop domain + ` ↗` (outbound link with `rel="noreferrer noopener"`).
+   Items without a photo render a framed 4:3 **placeholder plate** on `--paper-sunk` with subtle diagonal ink hatching, corner crop marks, and a centred typographic label (`№ 05 · БЕЗ ФОТО` / `№ 05 · NO PHOTO`) so every row in the grid stays horizontally aligned.
    See [Photo Treatment](#54-photo-treatment).
 3. **Name** — Playfair Display 700, 20–22px.
 4. **Price** — JetBrains Mono 700, 16px, right-aligned on the name's baseline row or on its own row on mobile;
@@ -128,10 +133,8 @@ Top to bottom:
    Items without a price show «Любой бюджет» / "Any budget" in labels style.
 5. **Description** — PT Serif 15px, `--ink-2`.
 6. **Tags** — inline `#tag` runs in labels style, `--ink-2`, separated by ` · ` (no chips, no borders).
-7. **Action** — full-width button pinned to the cell bottom (see [Buttons](#55-buttons)), or a stamp state (see [Rubber Stamps](#56-rubber-stamps)).
-
-Items without a photo render as a **classified ad**:
-no image block, a heavier name, and the description in full.
+7. **Fixed-height action slot** — pinned to the cell bottom with a fixed `min-height` (`88px` desktop, `92px` touch), vertically centred, holding either the full-width primary button (see [Buttons](#55-buttons)) or the reservation stamp (see [Rubber Stamps](#56-rubber-stamps)).
+   The fixed slot height guarantees zero vertical layout shift across the card or its neighbours when reserving or cancelling.
 
 ### 5.3 Ledger Row (admin)
 
@@ -149,7 +152,7 @@ no image block, a heavier name, and the description in full.
 - On all other devices (touch phones, tablets, touch laptops) photos always render in colour.
 - Photos of items `reserved_by_other` stay greyscale on every device, as a secondary "unavailable" signal next to the stamp.
 - Admin thumbnails are always in colour (the owner needs to identify items).
-- Missing or failed images fall back to the classified-ad layout, never to a broken-image icon.
+- Missing or failed images fall back to the 4:3 placeholder plate, never to a broken-image icon.
 
 ### 5.5 Buttons
 
@@ -178,34 +181,46 @@ Reservation state on public entries is shown with an ink rubber stamp replacing 
 
 Construction:
 
-- JetBrains Mono 700 uppercase, `letter-spacing: 0.12em`, 15px, inside a double border (`3px double`) with 6px padding.
-- Rotation between −7° and −4°, derived deterministically from the item ID so it is stable across reloads.
+- JetBrains Mono 700 uppercase, `letter-spacing: 0.14em`, 15px, `padding: 9px 16px`, framed by a heavy outer border (`3px solid currentColor`) and a distinct inset inner rule (`1.5px solid currentColor` with a 3px gap).
+- **Natural position & rotation jitter:**
+  derive rotation (`−8°` to `−2.5°` or `+2.5°` to `+8°`, skipping near-horizontal angles) and subtle translation (`dx` in `±14px`, `dy` in `±4px`) deterministically from `hash(item.id)` so stamps look hand-pressed across cards yet stay stable across reloads.
 - **Ink dirt mask:**
-  an inline SVG `feTurbulence` noise mask applied via `mask-image` gives imperfect, uneven ink coverage.
+  a deterministic procedural SVG alpha-cutout mask (seeded dry-pressure patches plus paper-tooth micro-voids, with no `<filter>` dependency so it renders reliably across Chrome, Safari, and Telegram WebView) applied via `mask-image` gives visibly distressed, uneven rubber-stamp ink coverage across borders and letter strokes while preserving readability.
   Ship a fixed set of 6 mask variants and select one by hashing the item ID, so stamps on one page never look identical.
   No raster texture files.
 - A stamp never covers the item name or price;
-  it occupies the action slot at the bottom of the entry.
+  it sits inside the fixed-height action slot at the bottom of the entry.
 - Accessibility: the stamp text is real text, with the full status conveyed in the accessible name.
 
-### 5.7 Perforated Recovery Sticker
+### 5.7 Perforated Recovery Stub & Sticker
 
-Shown once after a visitor's first reservation returns `recoveryCode` ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)), placed between the masthead and the grid:
+- **Masthead ticket stub (always visible on `/v/:slug`):**
+  a compact perforated cloakroom/raffle stub on `--paper-sunk` with a `1px solid var(--ink)` border and a punched/dashed left tear edge (`✂`), sitting on the right of the broadsheet sub-bar.
+  Before reserving it reads «✂ Есть код?» / "✂ Have a code?";
+  once a visitor session exists it reads «✂ Мои брони · N» / "✂ My picks · N" with a 3px `--vermilion` edge bar.
+  Clicking it opens the recovery modal.
+- **Tear-off recovery sticker (first reservation):**
+  shown once after a visitor's first reservation returns `recoveryCode` ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)), placed between the masthead and the tabs:
+  - `--paper-sunk` stock, 1px `--ink` border, `box-shadow: 2px 2px 0 var(--ink)` (the only non-button hard offset besides modals).
+  - Top edge is a **perforation**:
+    a row of 6px holes (radial-gradient punched to `--paper`) along a dashed rule, with a `✂` glyph at its left end.
+  - Content: a labels-style heading, a one-sentence explanation, the code in JetBrains Mono 700 at 20px (`XXXX-XXXX-XXXX-XXXX`, selectable), then «Скопировать код» (primary) and «Скопировать ссылку» (secondary, copies `/v/<slug>#recover=<code>`).
+  - Dismiss control «Оторвать» / "Tear off" removes it instantly;
+    the code stays reachable later via the masthead ticket stub.
 
-- `--paper-sunk` stock, 1px `--ink` border, `box-shadow: 2px 2px 0 var(--ink)` (the only non-button hard offset besides modals).
-- Top edge is a **perforation**:
-  a row of 6px holes (radial-gradient punched to `--paper`) along a dashed rule, with a `✂` glyph at its left end.
-- Content: a labels-style heading, a one-sentence explanation, the code in JetBrains Mono 700 at 20px (`XXXX-XXXX-XXXX-XXXX`, selectable), then «Скопировать код» (primary) and «Скопировать ссылку» (secondary, copies `/v/<slug>#recover=<code>`).
-- Dismiss control «Оторвать» / "Tear off" removes it instantly;
-  the code stays reachable later via the «Мои брони» / "My reservations" control in the masthead.
+### 5.8 Index Tabs & Ruled Currency Strip
 
-### 5.8 Index Tabs (filters & tag filters)
-
-- A horizontal row of rectangular tabs sitting on a 1px `--ink` baseline, horizontally scrollable on narrow screens.
-- Inactive tab: `--ink-2` text in labels style, 1px `--ink` top/left/right borders, `--paper-sunk` fill, sitting 4px lower than the active tab.
-- Active tab: `--paper` fill, `--ink` text, a 3px `--vermilion` top bar, and no bottom border, so it merges into the page below like a physical index divider.
-- Public page tab rows: availability («Все» / «Свободные» / «Мои брони») and tags (`#tag`).
-- Admin tab rows: «Подарки» / «Подборки» sections and active/archived filters.
+- **Index tabs (filters & tag filters):**
+  - A horizontal row of rectangular tabs sitting on a 1px `--ink` baseline, horizontally scrollable on narrow screens.
+  - Inactive tab: `--ink-2` text in labels style, 1px `--ink` top/left/right borders, `--paper-sunk` fill, sitting 4px lower than the active tab.
+  - Active tab: `--paper` fill, `--ink` text, a 3px `--vermilion` top bar, and no bottom border, so it merges into the page below like a physical index divider.
+  - Public page tab rows: availability («Все» / «Свободные» / «Мои брони») and tags (`#tag`).
+  - Admin tab rows: «Подарки» / «Подборки» sections and active/archived filters.
+- **Ruled currency strip (public page):**
+  replaces any native currency dropdown with a newspaper-style ruled conversion bar labelled `ВАЛЮТА` / `CURRENCY` followed by four adjacent 1px-ruled cells:
+  `Оригинал` / `Original` (no conversion), `₽` (`RUB`), `$` (`USD`), and `€` (`EUR`).
+  The active cell inverts (`--ink` fill, `--paper` text);
+  no "Other currency" menu is shown on `/v/:slug`.
 
 ### 5.9 Inputs & Selects
 
