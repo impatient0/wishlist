@@ -3,8 +3,12 @@ import rateLimit from '@fastify/rate-limit';
 import type Database from 'better-sqlite3';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { AppConfig } from './config.js';
-import type { Clock } from './lib/clock.js';
+import { systemClock, type Clock } from './lib/clock.js';
 import { AppError, RateLimitedError } from './lib/errors.js';
+import { createRequireOwnerAuth } from './modules/auth/middleware.js';
+import { AuthRepository } from './modules/auth/repository.js';
+import { registerAuthRoutes } from './modules/auth/routes.js';
+import { AuthService } from './modules/auth/service.js';
 
 export interface ServerOptions {
   config: AppConfig;
@@ -39,6 +43,18 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     errorResponseBuilder: (_request, context) =>
       new RateLimitedError(`Rate limit exceeded, retry in ${context.after}`),
   });
+
+  const clock = options.clock ?? systemClock;
+  const authRepository = new AuthRepository(options.db);
+  const authService = new AuthService({
+    repository: authRepository,
+    clock,
+    ownerPasswordHash: config.ownerPasswordHash,
+    apiTokenHash: config.apiTokenHash,
+  });
+  const requireOwnerAuth = createRequireOwnerAuth(authService, config.appOrigin);
+  app.decorateRequest('authMethod', null);
+  app.decorate('requireOwnerAuth', requireOwnerAuth);
 
   // Uniform error envelope across all HTTP error paths (ADR 0002).
   app.setErrorHandler((error: FastifyError, request, reply) => {
@@ -110,6 +126,11 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     reply.header('X-Robots-Tag', 'noindex, nofollow');
     reply.header('Referrer-Policy', 'no-referrer');
     return { service: 'wishlist' };
+  });
+
+  await app.register(registerAuthRoutes, {
+    config,
+    authService,
   });
 
   return app;
