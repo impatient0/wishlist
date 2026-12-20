@@ -712,7 +712,7 @@ describe('saved views CRUD, evaluation, and public read', () => {
     assert.deepEqual(previewUsdById.get(newlyAdded.id)?.convertedPrice, { amount: 30, currency: 'USD' });
     assert.equal(previewUsdById.get(pinnedUnpricedOffTag.id)?.convertedPrice, null);
 
-    // Public view returns exact ADR 0006 shape, privacy headers, and Slice 5 default reservation projection.
+    // Public view returns exact ADR 0006 shape, privacy headers, and real reservation projection.
     const publicRes = await app.inject({
       method: 'GET',
       url: `/api/public/views/${view.slug}?currency=EUR`,
@@ -751,7 +751,11 @@ describe('saved views CRUD, evaluation, and public read', () => {
     );
     for (const item of publicItems) {
       assert.deepEqual(Object.keys(item).sort(), EXPECTED_PUBLIC_ITEM_KEYS);
-      assert.equal(item.reservationStatus, 'available');
+      const expectedStatus =
+        item.id === matchingRub.id || item.id === matchingUsd.id
+          ? 'reserved_by_other'
+          : 'available';
+      assert.equal(item.reservationStatus, expectedStatus);
     }
     const pubRub = publicItems.find((i) => i.id === matchingRub.id);
     assert.deepEqual(pubRub?.convertedPrice, { amount: 22.5, currency: 'EUR' });
@@ -799,6 +803,7 @@ describe('saved views CRUD, evaluation, and public read', () => {
       selectionMode: 'dynamic',
     });
 
+    clock.advanceMs(1_000);
     const laterItem = await createItem({ name: 'Added Later', price: null, tags: [] });
 
     const manualPub = await app.inject({
