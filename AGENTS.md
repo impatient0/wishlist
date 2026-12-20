@@ -167,8 +167,8 @@ Personal single-owner wishlist web app with dynamic/manual shareable views, mult
 
 - **Typecheck:**
   `npm run typecheck`
-- **Full verification gate (once Slice 1 lands):**
-  `npm test` (builds TypeScript, copies SQL migrations, and runs `node --test`).
+- **Full verification gate:**
+  `npm run typecheck && npm test` (typechecks `src/` and `tests/`, builds TypeScript, copies SQL migrations, and runs `node --test`).
   In the main `architect` session, redirect verbose test output to a scratch log (`npm test > /tmp/wishlist-test.log 2>&1; echo "exit=$?"; tail -20 /tmp/wishlist-test.log`).
 - **Documentation linters:**
   `rig check-docs` and `rig reflow-docs --check` (run `rig reflow-docs` to reformat and `rig check-docs --fix` to refresh the Documentation Index).

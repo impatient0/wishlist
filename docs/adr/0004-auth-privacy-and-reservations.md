@@ -55,7 +55,7 @@ CREATE INDEX idx_reservations_visitor_session ON reservations(visitor_session_id
 ### Single-Owner Authentication (Web Session + Static Bearer)
 
 - **Owner password:**
-  Single owner credential stored as `OWNER_PASSWORD_HASH` (scrypt format `scrypt$<saltHex>$<derivedHex>`), verified with `crypto.timingSafeEqual`.
+  Single owner credential stored as `OWNER_PASSWORD_HASH` (scrypt format `scrypt$<saltHex>$<derivedHex>` with parameters `N=16384`, `r=8`, `p=1`, `keylen=64`, `salt=16`), verified with `crypto.timingSafeEqual`.
   No `users` table is created.
 - **Browser session cookie:**
   `POST /api/admin/session` (rate-limited at 10 attempts per 15 minutes per client IP) mints a 32-byte CSPRNG base64url token, stores its SHA-256 hex digest in `owner_sessions` with a 30-day expiry, and sets cookie `owner_session` (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when `NODE_ENV === 'production'`, `Max-Age=2592000`).
@@ -119,6 +119,8 @@ CREATE INDEX idx_reservations_visitor_session ON reservations(visitor_session_id
   if reserved by a different visitor, returns `403 FORBIDDEN`.
 - **Public view projection:**
   `GET /api/public/views/:slug` maps every item to `reservationStatus: 'available' | 'reserved_by_me' | 'reserved_by_other'` relative to the caller's optional `visitor_session` cookie, never leaking any visitor identifier.
+  `visitor_sessions.last_seen_at` is updated only on mutating or recovery visitor actions (`reserve`, `unreserve`, `recovery-code`, `recover`) and left untouched on read-only `GET /api/public/views/:slug` so public reads stay strictly side-effect-free;
+  if an inactive-visitor retention job is ever introduced later, switch to throttled read updates alongside an index and an active-reservation guard (since `reservations.visitor_session_id` uses `ON DELETE CASCADE`).
 
 ## Rejected Alternatives
 
