@@ -1,8 +1,8 @@
-# Production deployment stack governed by ADR 0002.
+# Production deployment stack governed by ADR 0002 and ADR 0008.
 # Host ./data must be writable by UID/GID 10001:10001.
 services:
   wishlist:
-    image: ghcr.io/${GHCR_IMAGE:-impatient0/wishlist}:latest
+    image: ghcr.io/${GHCR_IMAGE:-impatient0/wishlist}:${IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
       - "127.0.0.1:${APP_PORT:-3001}:3000"
