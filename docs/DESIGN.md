@@ -64,7 +64,7 @@ Mode defaults to `prefers-color-scheme` and can be toggled manually (persisted i
 
 ## 3. Typography
 
-All faces are self-hosted (OFL) with `latin` and `cyrillic` subsets — never loaded from a third-party CDN ([ADR 0007](adr/0007-frontend-packaging.md)).
+All faces are self-hosted (OFL) with `latin`, `latin-ext`, and `cyrillic` subsets — `latin-ext` is required because it carries the `₽` glyph (U+20BD) — and are never loaded from a third-party CDN ([ADR 0007](adr/0007-frontend-packaging.md)).
 
 | Role | Face | Sizes | Notes |
 | :--- | :--- | :--- | :--- |

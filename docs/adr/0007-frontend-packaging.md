@@ -20,7 +20,7 @@ The visual system itself is governed by [DESIGN.md](../DESIGN.md).
 
 - A separate `frontend/` package (own `package.json` and lockfile) using Vite, React, strict TypeScript, and Tailwind CSS.
 - The Tailwind theme replaces the default palette, radii, and shadows with the [DESIGN.md](../DESIGN.md) tokens and enforcement rules.
-- Fonts are self-hosted via `@fontsource` packages (Playfair Display, PT Serif, JetBrains Mono; `latin` + `cyrillic` subsets only) and bundled into the build output.
+- Fonts are self-hosted via `@fontsource` packages (Playfair Display, PT Serif, JetBrains Mono; `latin`, `latin-ext` for the `₽` glyph, and `cyrillic` subsets only) and bundled into the build output.
   No runtime request leaves the app's origin except owner-provided external item image URLs.
 - Frontend unit tests use Vitest for pure logic (formatting, i18n, view-state reducers, stamp seeding);
   visual correctness remains a human browser check per `.rig/rules/ui-change-gate.md`.
