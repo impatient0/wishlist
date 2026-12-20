@@ -3,6 +3,7 @@ import type { Clock } from '../../lib/clock.js';
 import { NotFoundError, ValidationError } from '../../lib/errors.js';
 import { deleteUploadedImage, saveUploadedImage } from './images.js';
 import type { ItemRecord, ItemsRepository } from './repository.js';
+export type { ItemRecord } from './repository.js';
 import type {
   AdminItemDto,
   CreateItemBody,
@@ -89,7 +90,7 @@ function normalizePrice(price: MoneyDto | null): {
   return { priceMinor, priceCurrency: price.currency };
 }
 
-function normalizeTag(raw: string): string {
+export function normalizeTag(raw: string): string {
   const normalized = raw.trim().toLowerCase();
   if (
     normalized.length < 1 ||
@@ -163,6 +164,15 @@ export class ItemsService {
       search: query.search,
     });
     return records.map(toAdminItemDto);
+  }
+
+  // Raw non-archived records ordered by created_at DESC, id ASC for cross-module view evaluation (ADRs 0002 & 0003).
+  listActiveItemRecords(): ItemRecord[] {
+    return this.repository.list({ includeArchived: false });
+  }
+
+  findMissingItemIds(ids: readonly string[]): string[] {
+    return this.repository.findMissingItemIds(ids);
   }
 
   getItem(id: string): AdminItemDto {

@@ -23,6 +23,9 @@ import { MAX_IMAGE_BYTES } from './modules/items/images.js';
 import { ItemsRepository } from './modules/items/repository.js';
 import { registerItemRoutes } from './modules/items/routes.js';
 import { ItemsService } from './modules/items/service.js';
+import { ViewsRepository } from './modules/views/repository.js';
+import { registerViewRoutes } from './modules/views/routes.js';
+import { ViewsService, type ReservationStatusResolver } from './modules/views/service.js';
 
 export interface ServerOptions {
   config: AppConfig;
@@ -41,6 +44,12 @@ function isValidationError(error: FastifyError): boolean {
     error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
     error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY'
   );
+}
+
+function isPublicViewPath(rawUrl: string): boolean {
+  const queryIndex = rawUrl.indexOf('?');
+  const pathname = queryIndex === -1 ? rawUrl : rawUrl.slice(0, queryIndex);
+  return pathname === '/api/public/views' || pathname.startsWith('/api/public/views/');
 }
 
 export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
@@ -98,6 +107,34 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     uploadsDir,
   });
   app.decorate('itemsService', itemsService);
+
+  // Slice 5 default until Slice 6 wires visitor sessions and reservation lookups (ADRs 0004 & 0006).
+  const defaultReservationStatusResolver: ReservationStatusResolver = {
+    resolveForItems: () => ({
+      hasVisitorSession: false,
+      statusesByItemId: new Map(),
+    }),
+  };
+
+  const viewsRepository = new ViewsRepository(options.db);
+  const viewsService = new ViewsService({
+    repository: viewsRepository,
+    itemsService,
+    fxService,
+    clock,
+    appOrigin: config.appOrigin,
+    reservationStatusResolver: defaultReservationStatusResolver,
+  });
+  app.decorate('viewsService', viewsService);
+
+  // ADR 0004 & ADR 0006: enforce anti-index and no-referrer headers on every /api/public/views/* response, including errors and 404s.
+  app.addHook('onSend', async (request, reply, payload) => {
+    if (isPublicViewPath(request.url)) {
+      reply.header('X-Robots-Tag', 'noindex, nofollow');
+      reply.header('Referrer-Policy', 'no-referrer');
+    }
+    return payload;
+  });
 
   // Uniform error envelope across all HTTP error paths (ADR 0002).
   app.setErrorHandler((error: FastifyError, request, reply) => {
@@ -183,6 +220,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   await app.register(registerItemRoutes, {
     itemsService,
     uploadsDir,
+  });
+
+  await app.register(registerViewRoutes, {
+    viewsService,
   });
 
   return app;
