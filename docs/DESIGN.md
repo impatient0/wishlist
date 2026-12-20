@@ -107,17 +107,17 @@ Rules:
 ### 5.1 Masthead, Sub-bar & Colophon (public page)
 
 - **Top folio strip** (labels style, `--ink-2`):
-  localized date on the left (e.g. «20 декабря 2026»), «Частное издание» / "Private edition" in the centre on desktop, and the language/mode toggles (`РУС / ENG`, `День / Ночь`) on the right.
+  localized date on the left (e.g. «20 декабря 2026»), «Частное издание» / "Private edition" in the centre on desktop, and the **corner tear-off coupon stub** pinned to the top-right corner (see [Perforated Recovery Stub & Sticker](#57-perforated-recovery-stub--sticker)).
 - **Title:**
   the view name in Playfair Display 900, 40–56px desktop / 30–36px mobile, centred, framed above and below by Oxford rules.
 - **Broadsheet sub-bar:**
-  a tight single-ruled bar directly beneath the lower Oxford rule carrying the item count and optional budget bounds in JetBrains Mono on the left (e.g. «Бюджет · до 3 000 ₽ · 4 позиции» or «6 позиций») and the miniature perforated recovery ticket stub on the right (see [Perforated Recovery Stub & Sticker](#57-perforated-recovery-stub--sticker)).
+  a tight single-ruled bar directly beneath the lower Oxford rule placing the **item count and optional budget bounds directly in the centre** along the eye's vertical path beneath the title (e.g. «6 позиций» or «Бюджет · до 3 000 ₽ · 4 позиции» in JetBrains Mono), flanked by the language toggle (`РУС / ENG`) on the left and the theme toggle (`День / Ночь`) on the right.
 - **Lede (optional):**
   rendered **only** when `view.description` is non-empty — PT Serif italic, 17px, centred, `max-width: 72ch` with `text-wrap: balance`.
   When `view.description` is blank, omit the lede block completely.
 - **Footer (book colophon):**
   beneath an Oxford rule, plain editorial copy with zero technical jargon:
-  «Частный список · доступ по прямой ссылке» / "Private list · direct link only" on the left, and `§ <year>` on the right (appending «Курсы ориентировочные» / "Converted prices are approximate" only when a display currency is active; never display upstream FX provider names, refresh timestamps, or HTTP header details).
+  «Частный список · доступ по прямой ссылке» / "Private list · direct link only" on the left, and the printer's imprint on the right — «Набрано `impatient0` · § `<year>`» / "Typeset by `impatient0` · § `<year>`" (with `impatient0` set in lowercase JetBrains Mono 700, prefixing «Курсы ориентировочные · » / "Converted prices are approximate · " only when a display currency is active; never display upstream FX provider names, refresh timestamps, or HTTP header details).
 
 ### 5.2 Item Entry (public grid cell)
 
@@ -133,7 +133,7 @@ Top to bottom:
    Items without a price show «Любой бюджет» / "Any budget" in labels style.
 5. **Description** — PT Serif 15px, `--ink-2`.
 6. **Tags** — inline `#tag` runs in labels style, `--ink-2`, separated by ` · ` (no chips, no borders).
-7. **Fixed-height action slot** — pinned to the cell bottom with a fixed `min-height` (`88px` desktop, `92px` touch), vertically centred, holding either the full-width primary button (see [Buttons](#55-buttons)) or the reservation stamp (see [Rubber Stamps](#56-rubber-stamps)).
+7. **Fixed-height action slot** — pinned to the cell bottom with a fixed `min-height` (`104px` desktop, `112px` touch), vertically centred, holding either the full-width primary button (see [Buttons](#55-buttons)) or the reservation stamp (see [Rubber Stamps](#56-rubber-stamps)).
    The fixed slot height guarantees zero vertical layout shift across the card or its neighbours when reserving or cancelling.
 
 ### 5.3 Ledger Row (admin)
@@ -176,7 +176,7 @@ Reservation state on public entries is shown with an ink rubber stamp replacing 
 
 | State | Text (RU / EN) | Ink | Extra |
 | :--- | :--- | :--- | :--- |
-| `reserved_by_me` | «ВАШ ПОДАРОК» / "YOUR GIFT" | `--vermilion` | A text-link «Отменить бронь» / "Cancel reservation" sits beneath the stamp |
+| `reserved_by_me` | «ВАШ ПОДАРОК» / "YOUR GIFT" | `--vermilion` | A compact secondary button «Отменить бронь» / "Cancel reservation" sits beneath the stamp |
 | `reserved_by_other` | «ЗАБРОНИРОВАНО» / "RESERVED" | `--ink` at 70% | Entry name and description switch to `--ink-2`; photo stays greyscale |
 
 Construction:
@@ -185,7 +185,7 @@ Construction:
 - **Natural position & rotation jitter:**
   derive rotation (`−8°` to `−2.5°` or `+2.5°` to `+8°`, skipping near-horizontal angles) and subtle translation (`dx` in `±14px`, `dy` in `±4px`) deterministically from `hash(item.id)` so stamps look hand-pressed across cards yet stay stable across reloads.
 - **Ink dirt mask:**
-  a deterministic procedural SVG alpha-cutout mask (seeded dry-pressure patches plus paper-tooth micro-voids, with no `<filter>` dependency so it renders reliably across Chrome, Safari, and Telegram WebView) applied via `mask-image` gives visibly distressed, uneven rubber-stamp ink coverage across borders and letter strokes while preserving readability.
+  a deterministic procedural SVG alpha-cutout mask (crisp paper-tooth micro-specks plus subtle, small dry-pressure patches that keep overall stamp density strong, with no `<filter>` dependency so it renders reliably across Chrome, Safari, and Telegram WebView) applied via `mask-image` gives visibly distressed rubber-stamp ink texture across borders and letter strokes while preserving bold legibility.
   Ship a fixed set of 6 mask variants and select one by hashing the item ID, so stamps on one page never look identical.
   No raster texture files.
 - A stamp never covers the item name or price;
@@ -194,10 +194,10 @@ Construction:
 
 ### 5.7 Perforated Recovery Stub & Sticker
 
-- **Masthead ticket stub (always visible on `/v/:slug`):**
-  a compact perforated cloakroom/raffle stub on `--paper-sunk` with a `1px solid var(--ink)` border and a punched/dashed left tear edge (`✂`), sitting on the right of the broadsheet sub-bar.
+- **Corner tear-off coupon stub (always visible on `/v/:slug`):**
+  a compact perforated newspaper-ear coupon pinned to the top-right corner of the masthead on `--paper-sunk`, framed by a dashed cut-line along its inner edges with a `✂` glyph so it reads as a corner meant to be clipped or torn off.
   Before reserving it reads «✂ Есть код?» / "✂ Have a code?";
-  once a visitor session exists it reads «✂ Мои брони · N» / "✂ My picks · N" with a 3px `--vermilion` edge bar.
+  once a visitor session exists it reads «✂ Мой код» / "✂ My code" with a 3px `--vermilion` corner bar.
   Clicking it opens the recovery modal.
 - **Tear-off recovery sticker (first reservation):**
   shown once after a visitor's first reservation returns `recoveryCode` ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)), placed between the masthead and the tabs:
