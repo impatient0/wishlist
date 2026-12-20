@@ -212,14 +212,18 @@ Construction:
   - Dismiss control «Оторвать» / "Tear off" removes it instantly;
     the code stays reachable later via the masthead ticket stub.
 
-### 5.8 Index Tabs & Ruled Currency Strip
+### 5.8 Index Tabs, Wrapping Rubric Strip & Ruled Currency Strip
 
-- **Index tabs (filters & tag filters):**
-  - A horizontal row of rectangular tabs sitting on a 1px `--ink` baseline, horizontally scrollable on narrow screens.
+- **Index tabs (primary sections & availability):**
+  - A horizontal row of rectangular tabs sitting on a 1px `--ink` baseline.
   - Inactive tab: `--ink-2` text in labels style, 1px `--ink` top/left/right borders, `--paper-sunk` fill, sitting 4px lower than the active tab.
   - Active tab: `--paper` fill, `--ink` text, a 3px `--vermilion` top bar, and no bottom border, so it merges into the page below like a physical index divider.
-  - Public page tab rows: availability («Свободные» / «Все» / «Мои брони», defaulting to **«Свободные» / "Available"** on load) and tags (`#tag`).
+  - Public page availability row:
+    «Свободные» / «Все» / «Мои брони», defaulting to **«Свободные» / "Available"** on load.
   - Admin tab rows: «Подарки» / «Подборки» sections and active/archived filters.
+- **Wrapping rubric (`#tag`) strip (public page):**
+  a `flex-wrap: wrap` row of crisp rectangular 1px-bordered tag buttons (`#tag` plus «Все» / "All") sitting directly above the item grid (active tag inverted `--ink` fill / `--paper` text with a 2px `--vermilion` top accent).
+  Wrapping ensures every category stays visible and reachable on narrow desktop and 360px mobile without hidden off-screen scroll traps.
 - **Ruled currency strip (public page):**
   replaces any native currency dropdown with a newspaper-style ruled conversion bar labelled `ВАЛЮТА` / `CURRENCY` followed by four adjacent 1px-ruled cells:
   `Оригинал` / `Original` (no conversion), `₽` (`RUB`), `$` (`USD`), and `€` (`EUR`).
