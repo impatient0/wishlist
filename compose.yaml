@@ -1,0 +1,34 @@
+# Production deployment stack governed by ADR 0002.
+# Host ./data must be writable by UID/GID 10001:10001.
+services:
+  wishlist:
+    image: ghcr.io/${GHCR_IMAGE:-impatient0/wishlist}:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-3001}:3000"
+    volumes:
+      - "./data:/app/data"
+    environment:
+      NODE_ENV: production
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      DATA_DIR: /app/data
+      TRUST_PROXY: "true"
+      # Bare hostname only (e.g. wishlist.example.com), without scheme or path.
+      APP_ORIGIN: "https://${APP_DOMAIN:?APP_DOMAIN is required}"
+      # Single-quote OWNER_PASSWORD_HASH in .env so literal '$' in scrypt$<salt>$<hash> is not expanded by Compose.
+      OWNER_PASSWORD_HASH: "${OWNER_PASSWORD_HASH:?OWNER_PASSWORD_HASH is required}"
+      API_TOKEN_HASH: "${API_TOKEN_HASH:-}"
+      FX_REFRESH_INTERVAL_MS: "${FX_REFRESH_INTERVAL_MS:-43200000}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:' + (process.env.PORT || '3000') + '/health').then((r) => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
