@@ -94,7 +94,10 @@ Rules:
 - **Shared-border item grid:**
   items tile with **zero gap**;
   the grid draws its outer top/left rule and every cell draws its right/bottom rule, so adjacent entries share one 1px line like newspaper columns.
-  Columns: 1 below 640px, 2 from 640px, 3 from 1024px.
+  Responsive breakpoints (driven by real CSS media/container queries, never locked):
+  1 column below 640px, 2 columns from 640px to 1023px, and 3 columns from 1024px.
+  The toolbar (availability tabs + currency strip) stacks cleanly below 760px;
+  admin ledger rows stack below 860px, and the view builder stacks above its live preview below 900px.
 - **Spacing scale:**
   multiples of 4px (4, 8, 12, 16, 24, 32, 48).
 - **Corners:**
@@ -127,10 +130,11 @@ Top to bottom:
 2. **Photo or placeholder plate** — 4:3, `object-fit: cover`, framed by a 1px ink rule, followed by a uniform-height caption line in labels style showing the shop domain + ` ↗` (outbound link with `rel="noreferrer noopener"`).
    Items without a photo render a framed 4:3 **placeholder plate** on `--paper-sunk` with subtle diagonal ink hatching, corner crop marks, and a centred typographic label (`№ 05 · БЕЗ ФОТО` / `№ 05 · NO PHOTO`) so every row in the grid stays horizontally aligned.
    See [Photo Treatment](#54-photo-treatment).
-3. **Name** — Playfair Display 700, 20–22px.
-4. **Price** — JetBrains Mono 700, 16px, right-aligned on the name's baseline row or on its own row on mobile;
-   when a display currency is chosen, show `≈ 125 $` with the original price beneath in `--ink-2` 13px.
-   Items without a price show «Любой бюджет» / "Any budget" in labels style.
+3. **Name** — Playfair Display 700, 20–22px, spanning the full width of the cell so titles never collide with prices.
+4. **Price** — on its own dedicated line directly beneath the name:
+   JetBrains Mono 700, 16px;
+   when a display currency is chosen, show `≈ 125 $` followed inline by `· 12 000 ₽` in `--ink-2` 13px.
+   Items without a price show «Любой бюджет» / "Any budget" in labels style on the same line.
 5. **Description** — PT Serif 15px, `--ink-2`.
 6. **Tags** — inline `#tag` runs in labels style, `--ink-2`, separated by ` · ` (no chips, no borders).
 7. **Fixed-height action slot** — pinned to the cell bottom with a fixed `min-height` (`104px` desktop, `112px` touch), vertically centred, holding either the full-width primary button (see [Buttons](#55-buttons)) or the reservation stamp (see [Rubber Stamps](#56-rubber-stamps)).
@@ -214,7 +218,7 @@ Construction:
   - A horizontal row of rectangular tabs sitting on a 1px `--ink` baseline, horizontally scrollable on narrow screens.
   - Inactive tab: `--ink-2` text in labels style, 1px `--ink` top/left/right borders, `--paper-sunk` fill, sitting 4px lower than the active tab.
   - Active tab: `--paper` fill, `--ink` text, a 3px `--vermilion` top bar, and no bottom border, so it merges into the page below like a physical index divider.
-  - Public page tab rows: availability («Все» / «Свободные» / «Мои брони») and tags (`#tag`).
+  - Public page tab rows: availability («Свободные» / «Все» / «Мои брони», defaulting to **«Свободные» / "Available"** on load) and tags (`#tag`).
   - Admin tab rows: «Подарки» / «Подборки» sections and active/archived filters.
 - **Ruled currency strip (public page):**
   replaces any native currency dropdown with a newspaper-style ruled conversion bar labelled `ВАЛЮТА` / `CURRENCY` followed by four adjacent 1px-ruled cells:
