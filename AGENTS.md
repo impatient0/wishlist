@@ -163,7 +163,7 @@ Personal single-owner wishlist web app with dynamic/manual shareable views, mult
 - **Frontend:**
   `frontend/` package (Vite + React + strict TypeScript + Tailwind CSS + Vitest) per [ADR 0007](docs/adr/0007-frontend-packaging.md), implementing the "Broadsheet & Planner" visual system in [DESIGN.md](docs/DESIGN.md) under `.rig/rules/ui-change-gate.md` across `/`, `/v/:slug`, and `/admin`.
 - **Deployment:**
-  Single non-root Docker container (UID/GID `10001`, loopback `127.0.0.1:3001:3000`, `/app/data` volume, `/health` check) behind host Caddy TLS, built and published to GHCR via GitHub Actions.
+  Single non-root Docker container (UID/GID `10001`, loopback `127.0.0.1:3001:3000`, `/app/data` volume, `/health` check) behind host Caddy TLS, built and published to GHCR and auto-deployed via forced-command SSH with pre-deploy SQLite backups and healthcheck rollback ([ADR 0008](docs/adr/0008-automated-ssh-deployment.md)).
 
 ## Test & Verification Gates
 

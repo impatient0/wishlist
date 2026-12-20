@@ -11,21 +11,7 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- **Implement automated SSH deployment workflow, compose tag parameterization, and rollback script ([ADR 0008](adr/0008-automated-ssh-deployment.md))**
-  - **Core files:**
-    `.github/workflows/ci.yml`, `compose.yaml`, `scripts/` (`wishlist-deploy.sh`, new), `tests/deployment.test.ts`.
-  - **Contract authorization (`.rig/rules/contract-change-gate.md` Category 5):**
-    Explicitly authorized by [ADR 0008](adr/0008-automated-ssh-deployment.md) to parameterize `compose.yaml` image tag (`:${IMAGE_TAG:-latest}`) and add the `deploy` job and `workflow_dispatch`/`paths-ignore` triggers in `.github/workflows/ci.yml`.
-  - **Scope & acceptance criteria:**
-    - Update `compose.yaml` line 5 to `image: ghcr.io/${GHCR_IMAGE:-impatient0/wishlist}:${IMAGE_TAG:-latest}`.
-    - Update `.github/workflows/ci.yml` per [ADR 0008](adr/0008-automated-ssh-deployment.md):
-      add `paths-ignore` for `docs/`, `AGENTS.md`, and `README.md` on `push`, add `workflow_dispatch` with `image_tag` input (default `latest`), skip `test`/`frontend`/`build-and-push` on `workflow_dispatch`, output the built `sha-<shortsha>` tag from `build-and-push`, and add the `deploy` job (`environment: production`, `concurrency: { group: production-deploy, cancel-in-progress: false }`, native OpenSSH with `BatchMode=yes`, `StrictHostKeyChecking=yes`, pinned `DEPLOY_KNOWN_HOSTS`, strict tag regex check, zero hardcoded hostnames/IPs/secrets).
-    - Create `wishlist-deploy.sh` under `scripts/` (`chmod +x`) implementing the forced-command deploy, online SQLite backup + retention pruning, `/health` polling, automatic rollback to previous image tag with backup-path warning, and non-zero exit on failure per [ADR 0008](adr/0008-automated-ssh-deployment.md).
-    - Update `tests/deployment.test.ts` to assert the new `compose.yaml` and `.github/workflows/ci.yml` contracts, verify zero hardcoded IPs/credentials across all deployment files including the new script, run `bash -n` syntax validation, and execute deterministic stubbed-binary tests for invalid tag rejection, happy-path deploy + backup + `.last-deployed-tag`, pull failure abort, and healthcheck failure rollback.
-  - **Verification:**
-    `npm run typecheck && npm test` (and `bash -n scripts/wishlist-deploy.sh`).
-  - **Post-merge operator step (Wave 2, Gear 1):**
-    Install the script on the VPS at `/usr/local/bin/wishlist-deploy`, add the forced-command key to `authorized_keys`, populate GitHub `production` Environment secrets, and run a live deploy + rollback smoke check.
+- None currently queued.
 
 ## Ready, unblocked
 <!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
