@@ -11,18 +11,6 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- **Slice 11 (Phase 2, Gear 2): Owner admin ledger SPA (`/admin`)**
-  - **Core files:**
-    `frontend/src/App.tsx`, `frontend/src/pages/AdminPlaceholderPage.tsx`, `frontend/src/lib/api.ts`, `frontend/src/lib/i18n.ts`, `frontend/src/styles/app.css` (implementing admin login, items ledger, item create/edit modal with upload/paste & URL tabs, `409 ITEM_RESERVED` delete guard modal, FX refresh trigger, saved views ledger, and interactive dynamic/manual view builder + live preview).
-  - **Scope & acceptance criteria:**
-    - Implement `/admin` login and management UI matching [DESIGN.md](DESIGN.md) and [ADR 0007](adr/0007-frontend-packaging.md):
-      planner ledger layout with vermilion margin line, zero reservation spoilers anywhere in admin, item CRUD with image drag-drop/paste upload and external URL option, tag editor, active/archived filter, `409 ITEM_RESERVED` delete warning (`Archive` primary + `Force delete` `?force=true`), FX refresh trigger, and saved view builder (dynamic filter + manual pin/exclude + live preview + one-click copy share URL).
-  - **Verification:**
-    Frontend path-scoped gate (`cd frontend && npm run typecheck && npm test && npm run lint:design && npm run build`) and browser visual check (plus backend gate if any shared serving file is touched).
-
-## Ready, unblocked
-<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
-
 - **Add frontend verification gate to CI and triage `frontend/` npm audit advisories**
   - **Core files:**
     `.github/workflows/ci.yml`, `frontend/package.json`, `frontend/package-lock.json`.
@@ -31,6 +19,9 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
     - Triage and resolve the 3 `npm audit` advisories (1 moderate, 2 critical) reported in `frontend/package-lock.json` without introducing breaking toolchain changes.
   - **Verification:**
     `cd frontend && npm audit && npm run typecheck && npm test && npm run lint:design && npm run build` and `npm run typecheck && npm test`.
+
+## Ready, unblocked
+<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
 
 - **Frontend polish: recovery modal Oxford rule and minor dead-code cleanup**
   - **Core files:**

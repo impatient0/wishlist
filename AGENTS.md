@@ -160,9 +160,7 @@ Personal single-owner wishlist web app with dynamic/manual shareable views, mult
 - **MCP & HTTP API Contracts:**
   In-process stateless Streamable HTTP `/mcp` adapter over domain services ([ADR 0005](docs/adr/0005-mcp-in-process-adapter.md)) and governed REST contract ([ADR 0006](docs/adr/0006-api-contract.md)).
 - **Frontend:**
-  `frontend/` package (Vite + React + strict TypeScript + Tailwind CSS + Vitest) per [ADR 0007](docs/adr/0007-frontend-packaging.md), implementing the "Broadsheet & Planner" visual system in [DESIGN.md](docs/DESIGN.md) under `.rig/rules/ui-change-gate.md`.
-  Slice 10 delivers `/`, `/v/:slug`, and a minimal spoiler-free `/admin` placeholder;
-  Slice 11 replaces the placeholder with the owner ledger UI.
+  `frontend/` package (Vite + React + strict TypeScript + Tailwind CSS + Vitest) per [ADR 0007](docs/adr/0007-frontend-packaging.md), implementing the "Broadsheet & Planner" visual system in [DESIGN.md](docs/DESIGN.md) under `.rig/rules/ui-change-gate.md` across `/`, `/v/:slug`, and `/admin`.
 - **Deployment:**
   Single non-root Docker container (UID/GID `10001`, loopback `127.0.0.1:3001:3000`, `/app/data` volume, `/health` check) behind host Caddy TLS, built and published to GHCR via GitHub Actions.
 
