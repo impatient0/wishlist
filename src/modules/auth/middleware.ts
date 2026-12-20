@@ -14,7 +14,7 @@ declare module 'fastify' {
   }
 }
 
-function parseExactOrigin(raw: string): string | null {
+export function parseExactOrigin(raw: string): string | null {
   try {
     const url = new URL(raw);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
