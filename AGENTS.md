@@ -142,7 +142,7 @@ Every Markdown file in a rigged repository follows two mechanical invariants enf
 - [`docs/adr/0004-auth-privacy-and-reservations.md`](docs/adr/0004-auth-privacy-and-reservations.md) — ADR 0004: Authentication, Privacy, Spoiler Protection, and No-Account Reservations — Single-owner cookie and Bearer auth, unguessable privacy-hardened views, owner spoiler protection with reserved-item delete guard, and no-account reservations with recovery codes.
 - [`docs/adr/0005-mcp-in-process-adapter.md`](docs/adr/0005-mcp-in-process-adapter.md) — ADR 0005: In-Process MCP Server Adapter with Static Bearer Auth — Stateless Streamable HTTP /mcp endpoint inside Fastify using the official TypeScript SDK v2, static Bearer auth, and shared JSON Schemas.
 - [`docs/adr/0006-api-contract.md`](docs/adr/0006-api-contract.md) — ADR 0006: HTTP REST API Contract — Complete HTTP route table, wire DTO shapes, status codes, and security headers authorizing backend API contracts for Gear 2 slices.
-- [`docs/adr/0007-frontend-packaging.md`](docs/adr/0007-frontend-packaging.md) — ADR 0007: Frontend Packaging, Serving, and Client Conventions (Proposed) — Frontend packaging — Vite + React + TypeScript + Tailwind in a frontend/ package, self-hosted fonts, RU/EN and light/dark, served as static SPA assets by Fastify.
+- [`docs/adr/0007-frontend-packaging.md`](docs/adr/0007-frontend-packaging.md) — ADR 0007: Frontend Packaging, Serving, and Client Conventions — Frontend packaging — Vite + React + TypeScript + Tailwind in a frontend/ package, self-hosted fonts, RU/EN and light/dark, served as static SPA assets by Fastify.
 <!-- AGENT-RIG:DOCS:END -->
 
 # Project Context

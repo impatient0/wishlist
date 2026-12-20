@@ -11,40 +11,38 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- None currently queued (all Phase 1 backend & container/CI slices 1–8 have landed on `main`; next up is Phase 2 human UI design gate **Slice 9** under `Needs a decision` below).
+- **Slice 10 (Phase 2, Gear 2): Frontend scaffold (`frontend/`), SPA serving, `/` private page, and `/v/:slug` public visitor SPA**
+  - **Core files:**
+    `frontend/` (Vite + React + strict TypeScript + Tailwind CSS, self-hosted `@fontsource` fonts, RU/EN i18n, design tokens & lint script), `src/server.ts` (Fastify `@fastify/static` SPA serving with `noindex`/`no-referrer` headers on `/` and `/v/*`), `Dockerfile` (multi-stage frontend build), `AGENTS.md` (path-scoped frontend verification gate).
+  - **Scope & acceptance criteria:**
+    - Scaffold `frontend/` per [ADR 0007](adr/0007-frontend-packaging.md) and enforce [DESIGN.md](DESIGN.md) tokens, zero border-radius, hard offsets only, and the design lint script.
+    - Serve the SPA from Fastify for `/`, `/v/:slug`, and `/admin` (`/` renders the static private masthead with zero item/slug disclosure and no `/admin` link; `/v/*` carries `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer`).
+    - Implement `/v/:slug` matching [DESIGN.md](DESIGN.md):
+      broadsheet masthead with top-right corner tear-off coupon (`Есть код?` / `Мой код`), centered item count/budget flanked by `РУС / ENG` and `День / Ночь`, optional balanced view description, availability index tabs defaulting to **Available**, ruled currency strip (`Original | ₽ | $ | €`), wrapping rubric `#tag` strip, shared-border responsive item grid (`1/2/3` cols) with full-width title + dedicated price/`Any budget` line, 4:3 placeholder plate for no-image items, greyscale-until-hover photos on fine pointers, fixed-height action slot (`0px` shift), distressed rubber stamps with deterministic jitter, compact `Cancel reservation` secondary button, tear-off recovery sticker on first reserve, recovery modal, automatic `#recover=` redemption on load, and jargon-free `impatient0` colophon.
+  - **Verification:**
+    `npm run typecheck && npm test` plus frontend path-scoped gate (`typecheck`, Vitest, design lint, production build) and browser visual check.
 
 ## Ready, unblocked
 <!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
 
-- None currently queued (Phase 2 frontend slices remain gated on Slice 9 visual mockups approval).
+- None currently queued (Slice 11 unblocks immediately once Slice 10 lands the `frontend/` workspace and shared Broadsheet & Planner components).
 
 ## Gated on an in-flight milestone
 <!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
 
-- **Slice 10 (Phase 2, Gear 2): Public visitor wishlist SPA (`/v/:slug`)**
+- **Slice 11 (Phase 2, Gear 2): Owner admin ledger SPA (`/admin`)**
   - **Unblocking condition:**
-    Slice 9 visual mockups approved by the user per `.rig/rules/ui-change-gate.md`.
+    Slice 10 merged to `main` (provides the `frontend/` package, shared Broadsheet & Planner components, API client, i18n, and Fastify SPA serving).
+  - **Core files:**
+    `frontend/src/` (admin login, items ledger, item create/edit modal with upload/paste & URL tabs, `409 ITEM_RESERVED` delete guard modal, saved views ledger & interactive dynamic/manual view builder + live preview).
   - **Scope & acceptance criteria:**
-    - Implement `/v/:slug` public view page matching approved mockups:
-      item cards with images/links/prices/tags, display-currency switcher, one-click reserve/unreserve, recovery code/link (`#recover=`) banner & modal, automatic `#recover=` redemption on load, and `noindex`/`no-referrer` SPA headers.
+    - Implement `/admin` login and management UI matching [DESIGN.md](DESIGN.md) and [ADR 0007](adr/0007-frontend-packaging.md):
+      planner ledger layout with vermilion margin line, zero reservation spoilers anywhere in admin, item CRUD with image drag-drop/paste upload and external URL option, tag editor, active/archived filter, `409 ITEM_RESERVED` delete warning (`Archive` primary + `Force delete` `?force=true`), FX refresh trigger, and saved view builder (dynamic filter + manual pin/exclude + live preview + one-click copy share URL).
   - **Verification:**
-    `npm run typecheck && npm test` plus browser visual check.
-
-- **Slice 11 (Phase 2, Gear 2): Owner admin SPA (`/admin`)**
-  - **Unblocking condition:**
-    Slice 9 visual mockups approved by the user per `.rig/rules/ui-change-gate.md`.
-  - **Scope & acceptance criteria:**
-    - Implement `/admin` login and management UI matching approved mockups:
-      item CRUD with image drag-drop/paste upload and external URL option, tag editor, archive/restore filter, `ITEM_RESERVED` delete warning + explicit force-delete confirmation dialog, and saved view builder (dynamic filter + manual pin/exclude + preview + one-click copy share URL).
-  - **Verification:**
-    `npm run typecheck && npm test` plus browser visual check.
+    `npm run typecheck && npm test` plus frontend path-scoped gate and browser visual check.
 
 ## Needs a decision
 <!-- Blocked on an explicit product, UX, or architectural question; must state the concrete question to ask the user. -->
-
-- **Slice 9 (Phase 2, Gear 1 — Human UI Gate): Frontend visual design & interactive mockups**
-  - **Question:**
-    Approve visual direction, layout, and interactive mockups for `/v/:slug` and `/admin` per `.rig/rules/ui-change-gate.md`, and confirm frontend packaging (Vite + React + Tailwind vs zero-bundler vendored Preact + htm).
 
 - **Automated SSH deployment in GitHub Actions**
   - **Question:**

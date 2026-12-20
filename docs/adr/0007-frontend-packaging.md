@@ -6,7 +6,7 @@ description: Frontend packaging — Vite + React + TypeScript + Tailwind in a fr
 
 ## Status
 
-Proposed (Slice 9 — pending human approval of [DESIGN.md](../DESIGN.md) mockups).
+Accepted (Slice 9 — visual design approved in [DESIGN.md](../DESIGN.md)).
 
 ## Context
 

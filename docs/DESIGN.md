@@ -4,7 +4,7 @@ description: Visual design system — broadsheet/planner direction, colour and t
 
 # Design System: "Broadsheet & Planner"
 
-Status: **Draft** — pending human approval under `.rig/rules/ui-change-gate.md` (Slice 9).
+Status: **Accepted** — approved by the user in Slice 9 under `.rig/rules/ui-change-gate.md`.
 Frontend packaging and runtime decisions live in [ADR 0007](adr/0007-frontend-packaging.md);
 this document is the normative visual reference that Slice 10 (`/v/:slug`) and Slice 11 (`/admin`) implement.
 
