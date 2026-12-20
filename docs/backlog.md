@@ -7,40 +7,9 @@
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- **Slice 3 (Wave 3 — parallel with Slice 4, Gear 2): Multi-currency FX cache & provider adapters**
-  - **Core files:**
-    `src/server.ts`, `src/index.ts`, `src/config.ts`, `src/lib/clock.ts`, `src/lib/errors.ts`, `src/modules/auth/middleware.ts`, `src/db/migrations/001_initial_schema.sql`, [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0006](adr/0006-api-contract.md).
-  - **Scope & acceptance criteria:**
-    - Implement `fx` repository (`fx_rates`, `fx_metadata` transactional upsert/read), HTTP provider adapters (`open.er-api.com` primary, `cbr-xml-daily.ru` fallback deriving USD cross rates via RUB, 8s timeout), service (conversion math with exact same-currency bypass and `FX_UNAVAILABLE` error on missing currency, startup/periodic 12h `.unref()` refresh scheduler, graceful fallback to stale cache when upstreams fail), and routes (`GET /api/public/currencies`, `GET /api/admin/currencies`, `POST /api/admin/currencies/refresh` protected by `requireOwnerAuth`).
-    - Add deterministic unit & route tests using injected fetch stubs (primary success, primary failure -> CBR fallback, both fail -> keep cached rates, same-currency bypass, cross-currency minor-unit rounding, `503 FX_UNAVAILABLE` on uncached currency).
-  - **Verification:**
-    `npm run typecheck && npm test`
-
-- **Slice 4 (Wave 3 — parallel with Slice 3, Gear 2): Items CRUD, tags, archive/restore, and local image uploads**
-  - **Core files:**
-    `src/server.ts`, `src/config.ts`, `src/lib/clock.ts`, `src/lib/errors.ts`, `src/lib/tokens.ts`, `src/modules/auth/middleware.ts`, `src/db/migrations/001_initial_schema.sql`, [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
-  - **Scope & acceptance criteria:**
-    - Define shared JSON Schemas for items (feeding Fastify route validation now and MCP tools in Slice 7).
-    - Implement `items` repository, service, and `requireOwnerAuth`-protected routes:
-      `GET /api/admin/items` (`includeArchived`, `tag`, `search`), `POST`, `GET /:id`, `PATCH /:id`, `POST /:id/archive`, `POST /:id/restore`, `DELETE /:id` (transactional check against `reservations`: returns `409 ITEM_RESERVED` unless `?force=true`), `POST /:id/image` (multipart up to 5 MiB, magic-byte validation for JPEG/PNG/WebP/GIF, atomic write to `<DATA_DIR>/uploads/`, cleans up replaced file), `DELETE /:id/image`, and public `GET /uploads/:filename` (strict regex validation, `X-Content-Type-Options: nosniff`, immutable cache).
-    - Enforce Unicode lowercase tag normalization (including Cyrillic), `http(s)` URL validation, and zero reservation leakage in every admin item response.
-    - Add deterministic `app.inject()` tests covering full CRUD, tag normalization, archive/restore idempotency, magic-byte upload validation/cleanup, path-traversal rejection on `/uploads/:filename`, and `409 ITEM_RESERVED` vs `?force=true` (seeding a reservation row directly in SQLite for the delete-guard test).
-  - **Verification:**
-    `npm run typecheck && npm test`
-
-## Ready, unblocked
-<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
-
-- None currently queued (Waves 4–5 unlock sequentially as Wave 3 and Slice 5 land).
-
-## Gated on an in-flight milestone
-<!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
-
 - **Slice 5 (Wave 4, Gear 2): Saved views CRUD, dynamic/manual evaluation, and public view read**
-  - **Unblocking condition:**
-    Slices 3 and 4 merged on `main`.
-  - **Contracts & specs:**
-    [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
+  - **Core files:**
+    `src/server.ts`, `src/lib/clock.ts`, `src/lib/errors.ts`, `src/lib/tokens.ts`, `src/modules/auth/middleware.ts`, `src/modules/fx/service.ts`, `src/modules/items/service.ts`, `src/modules/items/schemas.ts`, `src/db/migrations/001_initial_schema.sql`, [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0005](adr/0005-mcp-in-process-adapter.md), [ADR 0006](adr/0006-api-contract.md).
   - **Scope & acceptance criteria:**
     - Define shared JSON Schemas for views (reused by MCP in Slice 7).
     - Implement `views` repository, service, and routes:
@@ -51,6 +20,14 @@
     - Add deterministic tests covering dynamic auto-inclusion of newly added matching items, multi-currency conversion filtering, manual mode, hybrid include/exclude overrides, archived item hiding, privacy headers, and `404` on unknown slugs.
   - **Verification:**
     `npm run typecheck && npm test`
+
+## Ready, unblocked
+<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
+
+- None currently queued (Wave 5 unlocks once Slice 5 lands on `main`).
+
+## Gated on an in-flight milestone
+<!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
 
 - **Slice 6 (Wave 5 — parallel with Slice 7, Gear 2): No-account visitor reservations & cross-browser recovery**
   - **Unblocking condition:**
@@ -68,7 +45,7 @@
 
 - **Slice 7 (Wave 5 — parallel with Slice 6, Gear 2): In-process MCP server adapter (`/mcp`)**
   - **Unblocking condition:**
-    Slices 3, 4, and 5 merged on `main`.
+    Slice 5 merged on `main`.
   - **Contracts & specs:**
     [ADR 0005](adr/0005-mcp-in-process-adapter.md), [ADR 0006](adr/0006-api-contract.md).
   - **Scope & acceptance criteria:**
