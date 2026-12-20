@@ -1,0 +1,58 @@
+import { loadConfig } from './config.js';
+import { openDatabase } from './db/database.js';
+import { runMigrations } from './db/migrate.js';
+import { systemClock } from './lib/clock.js';
+import { buildServer } from './server.js';
+
+async function main(): Promise<void> {
+  const config = loadConfig();
+  const db = openDatabase(config.dbPath);
+
+  try {
+    runMigrations(db, { clock: systemClock });
+    const app = await buildServer({ config, db, clock: systemClock });
+
+    let closing = false;
+    const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
+      if (closing) {
+        return;
+      }
+      closing = true;
+      app.log.info({ signal }, 'Shutting down gracefully');
+      try {
+        await app.close();
+        db.close();
+        process.exit(0);
+      } catch (err) {
+        app.log.error({ err }, 'Error during graceful shutdown');
+        try {
+          db.close();
+        } catch {
+          // Database may already be closed.
+        }
+        process.exit(1);
+      }
+    };
+
+    process.once('SIGINT', () => {
+      void shutdown('SIGINT');
+    });
+    process.once('SIGTERM', () => {
+      void shutdown('SIGTERM');
+    });
+
+    await app.listen({ port: config.port, host: config.host });
+  } catch (err) {
+    try {
+      db.close();
+    } catch {
+      // Ignore close error on startup failure.
+    }
+    throw err;
+  }
+}
+
+main().catch((err: unknown) => {
+  console.error(err);
+  process.exit(1);
+});
