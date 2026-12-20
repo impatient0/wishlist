@@ -1,0 +1,116 @@
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
+import type Database from 'better-sqlite3';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import type { AppConfig } from './config.js';
+import type { Clock } from './lib/clock.js';
+import { AppError, RateLimitedError } from './lib/errors.js';
+
+export interface ServerOptions {
+  config: AppConfig;
+  // Passed into domain modules as routes are registered in subsequent slices (ADR 0002).
+  db: Database.Database;
+  clock?: Clock;
+  logger?: boolean;
+}
+
+function isValidationError(error: FastifyError): boolean {
+  return (
+    Array.isArray(error.validation) ||
+    error.code === 'FST_ERR_VALIDATION' ||
+    error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
+    error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY'
+  );
+}
+
+export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
+  const { config } = options;
+
+  const app = Fastify({
+    trustProxy: config.trustProxy,
+    logger: options.logger ?? config.nodeEnv !== 'test',
+  });
+
+  await app.register(cookie);
+
+  // Per-route rate limiting only so unrelated routes stay unrestricted (ADR 0004).
+  await app.register(rateLimit, {
+    global: false,
+    errorResponseBuilder: (_request, context) =>
+      new RateLimitedError(`Rate limit exceeded, retry in ${context.after}`),
+  });
+
+  // Uniform error envelope across all HTTP error paths (ADR 0002).
+  app.setErrorHandler((error: FastifyError, request, reply) => {
+    if (error instanceof AppError) {
+      return reply.status(error.statusCode).send(error.toResponseBody());
+    }
+
+    if (isValidationError(error)) {
+      return reply.status(400).send({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: error.message,
+        },
+      });
+    }
+
+    if (error.statusCode === 429) {
+      return reply.status(429).send({
+        error: {
+          code: 'RATE_LIMITED',
+          message: error.message,
+        },
+      });
+    }
+
+    if (error.statusCode === 413) {
+      return reply.status(413).send({
+        error: {
+          code: 'PAYLOAD_TOO_LARGE',
+          message: 'Payload too large',
+        },
+      });
+    }
+
+    if (error.statusCode === 415) {
+      return reply.status(415).send({
+        error: {
+          code: 'UNSUPPORTED_MEDIA_TYPE',
+          message: 'Unsupported media type',
+        },
+      });
+    }
+
+    request.log.error({ err: error }, 'Unhandled request error');
+    return reply.status(500).send({
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Internal server error',
+      },
+    });
+  });
+
+  app.setNotFoundHandler((_request, reply) => {
+    return reply.status(404).send({
+      error: {
+        code: 'NOT_FOUND',
+        message: 'Route not found',
+      },
+    });
+  });
+
+  // ADR 0006: unauthenticated liveness endpoint.
+  app.get('/health', async () => {
+    return { ok: true };
+  });
+
+  // ADR 0004: root / must never disclose wishlist items, views, or slugs.
+  app.get('/', async (_request, reply) => {
+    reply.header('X-Robots-Tag', 'noindex, nofollow');
+    reply.header('Referrer-Policy', 'no-referrer');
+    return { service: 'wishlist' };
+  });
+
+  return app;
+}
