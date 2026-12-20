@@ -7,41 +7,9 @@
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- **Slice 2 (Wave 2 — parallel with Slice 8, Gear 2): Owner authentication & static Bearer middleware**
-  - **Core files:**
-    `src/server.ts`, `src/config.ts`, `src/lib/password.ts`, `src/lib/tokens.ts`, `src/lib/errors.ts`, `src/db/migrations/001_initial_schema.sql`, [ADR 0002](adr/0002-stack-and-module-architecture.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
-  - **Scope & acceptance criteria:**
-    - Implement `auth` repository, service, and routes:
-      `POST /api/admin/session` (rate-limited 10/15min per IP, sets `owner_session` `HttpOnly; SameSite=Lax; Path=/` cookie with `Secure` in production, 30-day expiry stored hashed in `owner_sessions`), `GET /api/admin/session`, and `DELETE /api/admin/session`.
-    - Export reusable `requireOwnerAuth` preHandler supporting both `owner_session` cookie (with `Origin`/`Referer` === `APP_ORIGIN` CSRF check on state-changing methods) and `Authorization: Bearer <token>` (compared via SHA-256 + `timingSafeEqual` against `API_TOKEN_HASH`, failing closed when unset).
-    - Export Bearer verification helper for `/mcp` reuse.
-    - Add deterministic `app.inject()` tests covering login success/failure, rate limiting, session expiry via injected `Clock`, logout revocation, CSRF origin rejection on cookie writes, Bearer acceptance/rejection, and fail-closed behavior when `API_TOKEN_HASH` is unset.
-  - **Verification:**
-    `npm run typecheck && npm test`
-
-- **Slice 8 (Wave 2 — parallel with Slice 2, Gear 2): Production Dockerfile, compose.yaml, and GitHub Actions GHCR workflow**
-  - **Core files:**
-    `package.json`, `package-lock.json`, `tsconfig.json`, `.env.example`, `src/index.ts`, [ADR 0002](adr/0002-stack-and-module-architecture.md).
-  - **Scope & acceptance criteria:**
-    - Add multi-stage `Dockerfile` (`node:24-bookworm-slim`, non-root UID/GID `10001` `app:app`, `/app/data` directory, `EXPOSE 3000`) and `.dockerignore`.
-    - Add production `compose.yaml` binding `127.0.0.1:${APP_PORT:-3001}:3000`, mounting `./data:/app/data`, deriving `APP_ORIGIN=https://${APP_DOMAIN}`, configuring `/health` healthcheck, and requiring secrets via `.env` (zero hardcoded IPs, domains, or secrets).
-    - Add GitHub Actions workflow under `.github/workflows/*` that runs `npm ci`, `npm run typecheck`, `npm test`, and on pushes to `main` builds and pushes the `linux/amd64` Docker image to `ghcr.io/${{ github.repository }}:latest` (and commit SHA tag).
-  - **Verification:**
-    `npm run typecheck && npm test`
-
-## Ready, unblocked
-<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
-
-- None currently queued (Waves 3–5 unlock sequentially as Wave 2 and its downstream milestones land).
-
-## Gated on an in-flight milestone
-<!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
-
 - **Slice 3 (Wave 3 — parallel with Slice 4, Gear 2): Multi-currency FX cache & provider adapters**
-  - **Unblocking condition:**
-    Slice 2 merged on `main`.
-  - **Contracts & specs:**
-    [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0006](adr/0006-api-contract.md).
+  - **Core files:**
+    `src/server.ts`, `src/index.ts`, `src/config.ts`, `src/lib/clock.ts`, `src/lib/errors.ts`, `src/modules/auth/middleware.ts`, `src/db/migrations/001_initial_schema.sql`, [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0006](adr/0006-api-contract.md).
   - **Scope & acceptance criteria:**
     - Implement `fx` repository (`fx_rates`, `fx_metadata` transactional upsert/read), HTTP provider adapters (`open.er-api.com` primary, `cbr-xml-daily.ru` fallback deriving USD cross rates via RUB, 8s timeout), service (conversion math with exact same-currency bypass and `FX_UNAVAILABLE` error on missing currency, startup/periodic 12h `.unref()` refresh scheduler, graceful fallback to stale cache when upstreams fail), and routes (`GET /api/public/currencies`, `GET /api/admin/currencies`, `POST /api/admin/currencies/refresh` protected by `requireOwnerAuth`).
     - Add deterministic unit & route tests using injected fetch stubs (primary success, primary failure -> CBR fallback, both fail -> keep cached rates, same-currency bypass, cross-currency minor-unit rounding, `503 FX_UNAVAILABLE` on uncached currency).
@@ -49,10 +17,8 @@
     `npm run typecheck && npm test`
 
 - **Slice 4 (Wave 3 — parallel with Slice 3, Gear 2): Items CRUD, tags, archive/restore, and local image uploads**
-  - **Unblocking condition:**
-    Slice 2 merged on `main`.
-  - **Contracts & specs:**
-    [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
+  - **Core files:**
+    `src/server.ts`, `src/config.ts`, `src/lib/clock.ts`, `src/lib/errors.ts`, `src/lib/tokens.ts`, `src/modules/auth/middleware.ts`, `src/db/migrations/001_initial_schema.sql`, [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
   - **Scope & acceptance criteria:**
     - Define shared JSON Schemas for items (feeding Fastify route validation now and MCP tools in Slice 7).
     - Implement `items` repository, service, and `requireOwnerAuth`-protected routes:
@@ -62,9 +28,17 @@
   - **Verification:**
     `npm run typecheck && npm test`
 
+## Ready, unblocked
+<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
+
+- None currently queued (Waves 4–5 unlock sequentially as Wave 3 and Slice 5 land).
+
+## Gated on an in-flight milestone
+<!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
+
 - **Slice 5 (Wave 4, Gear 2): Saved views CRUD, dynamic/manual evaluation, and public view read**
   - **Unblocking condition:**
-    Slices 2, 3, and 4 merged on `main`.
+    Slices 3 and 4 merged on `main`.
   - **Contracts & specs:**
     [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
   - **Scope & acceptance criteria:**
@@ -94,7 +68,7 @@
 
 - **Slice 7 (Wave 5 — parallel with Slice 6, Gear 2): In-process MCP server adapter (`/mcp`)**
   - **Unblocking condition:**
-    Slices 2, 3, 4, and 5 merged on `main`.
+    Slices 3, 4, and 5 merged on `main`.
   - **Contracts & specs:**
     [ADR 0005](adr/0005-mcp-in-process-adapter.md), [ADR 0006](adr/0006-api-contract.md).
   - **Scope & acceptance criteria:**
