@@ -7,33 +7,9 @@
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- **Slice 5 (Wave 4, Gear 2): Saved views CRUD, dynamic/manual evaluation, and public view read**
-  - **Core files:**
-    `src/server.ts`, `src/lib/clock.ts`, `src/lib/errors.ts`, `src/lib/tokens.ts`, `src/modules/auth/middleware.ts`, `src/modules/fx/service.ts`, `src/modules/items/service.ts`, `src/modules/items/schemas.ts`, `src/db/migrations/001_initial_schema.sql`, [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0005](adr/0005-mcp-in-process-adapter.md), [ADR 0006](adr/0006-api-contract.md).
-  - **Scope & acceptance criteria:**
-    - Define shared JSON Schemas for views (reused by MCP in Slice 7).
-    - Implement `views` repository, service, and routes:
-      admin CRUD (`GET/POST /api/admin/views`, `GET/PATCH/DELETE /api/admin/views/:id`, `GET /api/admin/views/:id/preview` with optional `?currency=`) and public read (`GET /api/public/views/:slug` with optional `?currency=`).
-    - Implement CSPRNG 16-byte base64url slug generation, `dynamic` evaluation (archived exclusion, exclude/include overrides, OR-tag matching, multi-currency FX price filtering, excluding unpriced items from price-bounded views unless pinned), `manual` evaluation (includes only, rejects filter rules or excludes), unknown/overlapping override item ID validation (`400 VALIDATION_ERROR`), and deterministic ordering (`created_at DESC, id ASC`).
-    - Attach `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer` to `/api/public/views/*` responses;
-      accept an optional pluggable reservation-status resolver so Slice 6 projects `reservationStatus` without rewriting view evaluation.
-    - Add deterministic tests covering dynamic auto-inclusion of newly added matching items, multi-currency conversion filtering, manual mode, hybrid include/exclude overrides, archived item hiding, privacy headers, and `404` on unknown slugs.
-  - **Verification:**
-    `npm run typecheck && npm test`
-
-## Ready, unblocked
-<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
-
-- None currently queued (Wave 5 unlocks once Slice 5 lands on `main`).
-
-## Gated on an in-flight milestone
-<!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
-
 - **Slice 6 (Wave 5 — parallel with Slice 7, Gear 2): No-account visitor reservations & cross-browser recovery**
-  - **Unblocking condition:**
-    Slice 5 merged on `main`.
-  - **Contracts & specs:**
-    [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
+  - **Core files:**
+    `src/server.ts`, `src/config.ts`, `src/lib/clock.ts`, `src/lib/errors.ts`, `src/lib/tokens.ts`, `src/modules/views/service.ts`, `src/modules/views/routes.ts`, `src/db/migrations/001_initial_schema.sql`, [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
   - **Scope & acceptance criteria:**
     - Implement `reservations` repository, service, and public routes:
       `POST /api/public/views/:slug/items/:itemId/reserve`, `DELETE /api/public/views/:slug/items/:itemId/reserve`, `POST /api/public/visitor/recovery-code`, and rate-limited `POST /api/public/visitor/recover` (10 attempts / 15 min per IP).
@@ -44,10 +20,8 @@
     `npm run typecheck && npm test`
 
 - **Slice 7 (Wave 5 — parallel with Slice 6, Gear 2): In-process MCP server adapter (`/mcp`)**
-  - **Unblocking condition:**
-    Slice 5 merged on `main`.
-  - **Contracts & specs:**
-    [ADR 0005](adr/0005-mcp-in-process-adapter.md), [ADR 0006](adr/0006-api-contract.md).
+  - **Core files:**
+    `src/server.ts`, `src/config.ts`, `src/lib/errors.ts`, `src/modules/auth/service.ts`, `src/modules/fx/service.ts`, `src/modules/items/service.ts`, `src/modules/items/schemas.ts`, `src/modules/views/service.ts`, `src/modules/views/schemas.ts`, [ADR 0005](adr/0005-mcp-in-process-adapter.md), [ADR 0006](adr/0006-api-contract.md).
   - **Scope & acceptance criteria:**
     - Mount stateless Streamable HTTP `POST /mcp` (`GET`/`DELETE` -> `405`, `Allow: POST`) inside Fastify using `@modelcontextprotocol/server` and `@modelcontextprotocol/node` with per-request `McpServer` factory.
     - Enforce static Bearer auth (`401` + `WWW-Authenticate: Bearer` on invalid/missing token; `503` when `API_TOKEN_HASH` unset) and `Host`/`Origin` DNS-rebinding validation (`403`) before JSON-RPC reaches the SDK.
@@ -55,6 +29,14 @@
     - Add route-to-tool parity test verifying every non-excluded admin write route maps to an MCP tool or a named exclusion in [ADR 0005](adr/0005-mcp-in-process-adapter.md), plus full `app.inject()` JSON-RPC tests covering `tools/list`, read/write tools, `ITEM_RESERVED` rejection, and transport auth failures.
   - **Verification:**
     `npm run typecheck && npm test`
+
+## Ready, unblocked
+<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
+
+- None currently queued (Phase 2 frontend slices remain gated on Slice 9 visual mockups approval).
+
+## Gated on an in-flight milestone
+<!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
 
 - **Slice 10 (Phase 2, Gear 2): Public visitor wishlist SPA (`/v/:slug`)**
   - **Unblocking condition:**
@@ -67,7 +49,7 @@
 
 - **Slice 11 (Phase 2, Gear 2): Owner admin SPA (`/admin`)**
   - **Unblocking condition:**
-    Slices 4 and 5 merged on `main` AND Slice 9 visual mockups approved by the user per `.rig/rules/ui-change-gate.md`.
+    Slice 9 visual mockups approved by the user per `.rig/rules/ui-change-gate.md`.
   - **Scope & acceptance criteria:**
     - Implement `/admin` login and management UI matching approved mockups:
       item CRUD with image drag-drop/paste upload and external URL option, tag editor, archive/restore filter, `ITEM_RESERVED` delete warning + explicit force-delete confirmation dialog, and saved view builder (dynamic filter + manual pin/exclude + preview + one-click copy share URL).
