@@ -1,0 +1,324 @@
+import { randomUUID } from 'node:crypto';
+import type { Clock } from '../../lib/clock.js';
+import { NotFoundError, ValidationError } from '../../lib/errors.js';
+import { deleteUploadedImage, saveUploadedImage } from './images.js';
+import type { ItemRecord, ItemsRepository } from './repository.js';
+import type {
+  AdminItemDto,
+  CreateItemBody,
+  DeleteItemResponse,
+  ItemImageDto,
+  ListItemsQuery,
+  MoneyDto,
+  UpdateItemBody,
+} from './schemas.js';
+
+const MAX_NAME_LENGTH = 200;
+const MAX_DESCRIPTION_LENGTH = 4000;
+const MAX_URL_LENGTH = 2048;
+const MAX_TAGS_PER_ITEM = 20;
+const MAX_TAG_LENGTH = 40;
+const ISO_CURRENCY_PATTERN = /^[A-Z]{3}$/;
+// ADR 0003: Unicode letters/digits/underscore/hyphen to support Latin and Cyrillic tags.
+const TAG_PATTERN = /^[\p{L}\p{N}_-]+$/u;
+
+export interface ItemsServiceOptions {
+  repository: ItemsRepository;
+  clock: Clock;
+  uploadsDir: string;
+}
+
+function normalizeName(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length < 1 || trimmed.length > MAX_NAME_LENGTH) {
+    throw new ValidationError(`Item name must be between 1 and ${MAX_NAME_LENGTH} characters`);
+  }
+  return trimmed;
+}
+
+function normalizeDescription(raw: string): string {
+  if (raw.length > MAX_DESCRIPTION_LENGTH) {
+    throw new ValidationError(
+      `Item description must be at most ${MAX_DESCRIPTION_LENGTH} characters`,
+    );
+  }
+  return raw;
+}
+
+function validateHttpUrl(raw: string, fieldName: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_URL_LENGTH) {
+    throw new ValidationError(`${fieldName} must be a valid http:// or https:// URL`);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new ValidationError(`${fieldName} must be a valid http:// or https:// URL`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new ValidationError(`${fieldName} must use http:// or https:// scheme`);
+  }
+  return trimmed;
+}
+
+function normalizeNullableUrl(raw: string | null, fieldName: string): string | null {
+  if (raw === null) {
+    return null;
+  }
+  return validateHttpUrl(raw, fieldName);
+}
+
+function normalizePrice(price: MoneyDto | null): {
+  priceMinor: number | null;
+  priceCurrency: string | null;
+} {
+  if (price === null) {
+    return { priceMinor: null, priceCurrency: null };
+  }
+  if (typeof price.amount !== 'number' || !Number.isFinite(price.amount) || price.amount < 0) {
+    throw new ValidationError('price.amount must be a finite non-negative number');
+  }
+  const priceMinor = Math.round(price.amount * 100);
+  if (!Number.isSafeInteger(priceMinor) || priceMinor < 0) {
+    throw new ValidationError('price.amount is out of supported range');
+  }
+  if (typeof price.currency !== 'string' || !ISO_CURRENCY_PATTERN.test(price.currency)) {
+    throw new ValidationError('price.currency must be a 3-letter uppercase ISO currency code');
+  }
+  return { priceMinor, priceCurrency: price.currency };
+}
+
+function normalizeTag(raw: string): string {
+  const normalized = raw.trim().toLowerCase();
+  if (
+    normalized.length < 1 ||
+    normalized.length > MAX_TAG_LENGTH ||
+    !TAG_PATTERN.test(normalized)
+  ) {
+    throw new ValidationError(
+      `Tags must be 1-${MAX_TAG_LENGTH} characters matching letters, digits, underscores, or hyphens`,
+    );
+  }
+  return normalized;
+}
+
+function normalizeTags(rawTags: string[]): string[] {
+  if (rawTags.length > MAX_TAGS_PER_ITEM) {
+    throw new ValidationError(`At most ${MAX_TAGS_PER_ITEM} tags are allowed per item`);
+  }
+  const unique = new Set<string>();
+  for (const rawTag of rawTags) {
+    unique.add(normalizeTag(rawTag));
+  }
+  return [...unique].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function toImageDto(item: ItemRecord): ItemImageDto | null {
+  if (item.imageKind === null || item.imageValue === null) {
+    return null;
+  }
+  if (item.imageKind === 'upload') {
+    return { kind: 'upload', url: `/uploads/${item.imageValue}` };
+  }
+  return { kind: 'url', url: item.imageValue };
+}
+
+export function toAdminItemDto(item: ItemRecord): AdminItemDto {
+  const price =
+    item.priceMinor !== null && item.priceCurrency !== null
+      ? { amount: item.priceMinor / 100, currency: item.priceCurrency }
+      : null;
+
+  return {
+    id: item.id,
+    name: item.name,
+    description: item.description,
+    link: item.link,
+    price,
+    tags: item.tags,
+    image: toImageDto(item),
+    archivedAt: item.archivedAt,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  };
+}
+
+export class ItemsService {
+  private readonly repository: ItemsRepository;
+  private readonly clock: Clock;
+  private readonly uploadsDir: string;
+
+  constructor(options: ItemsServiceOptions) {
+    this.repository = options.repository;
+    this.clock = options.clock;
+    this.uploadsDir = options.uploadsDir;
+  }
+
+  listItems(query: ListItemsQuery): AdminItemDto[] {
+    const tag = query.tag !== undefined ? normalizeTag(query.tag) : undefined;
+    const records = this.repository.list({
+      includeArchived: query.includeArchived === true,
+      tag,
+      search: query.search,
+    });
+    return records.map(toAdminItemDto);
+  }
+
+  getItem(id: string): AdminItemDto {
+    const record = this.repository.findById(id);
+    if (record === null) {
+      throw new NotFoundError('Item not found');
+    }
+    return toAdminItemDto(record);
+  }
+
+  createItem(input: CreateItemBody): AdminItemDto {
+    const name = normalizeName(input.name);
+    const description =
+      input.description !== undefined ? normalizeDescription(input.description) : '';
+    const link = input.link !== undefined ? normalizeNullableUrl(input.link, 'link') : null;
+    const { priceMinor, priceCurrency } =
+      input.price !== undefined
+        ? normalizePrice(input.price)
+        : { priceMinor: null, priceCurrency: null };
+    const tags = input.tags !== undefined ? normalizeTags(input.tags) : [];
+    const imageUrl =
+      input.imageUrl !== undefined ? normalizeNullableUrl(input.imageUrl, 'imageUrl') : null;
+
+    const record = this.repository.create({
+      id: randomUUID(),
+      name,
+      description,
+      link,
+      priceMinor,
+      priceCurrency,
+      imageKind: imageUrl !== null ? 'url' : null,
+      imageValue: imageUrl,
+      tags,
+      nowIso: this.clock().toISOString(),
+    });
+
+    return toAdminItemDto(record);
+  }
+
+  async updateItem(id: string, input: UpdateItemBody): Promise<AdminItemDto> {
+    const name = input.name !== undefined ? normalizeName(input.name) : undefined;
+    const description =
+      input.description !== undefined ? normalizeDescription(input.description) : undefined;
+    const link = input.link !== undefined ? normalizeNullableUrl(input.link, 'link') : undefined;
+    const price = input.price !== undefined ? normalizePrice(input.price) : undefined;
+    const tags = input.tags !== undefined ? normalizeTags(input.tags) : undefined;
+
+    let imageKind: 'url' | null | undefined;
+    let imageValue: string | null | undefined;
+    if (input.imageUrl !== undefined) {
+      const normalizedUrl = normalizeNullableUrl(input.imageUrl, 'imageUrl');
+      imageKind = normalizedUrl !== null ? 'url' : null;
+      imageValue = normalizedUrl;
+    }
+
+    const updated = this.repository.update(id, {
+      name,
+      description,
+      link,
+      priceMinor: price?.priceMinor,
+      priceCurrency: price?.priceCurrency,
+      imageKind,
+      imageValue,
+      tags,
+      nowIso: this.clock().toISOString(),
+    });
+
+    if (updated === null) {
+      throw new NotFoundError('Item not found');
+    }
+
+    if (
+      input.imageUrl !== undefined &&
+      updated.previousImageKind === 'upload' &&
+      updated.previousImageValue !== null
+    ) {
+      await deleteUploadedImage(this.uploadsDir, updated.previousImageValue);
+    }
+
+    return toAdminItemDto(updated.item);
+  }
+
+  archiveItem(id: string): AdminItemDto {
+    const record = this.repository.archive(id, this.clock().toISOString());
+    if (record === null) {
+      throw new NotFoundError('Item not found');
+    }
+    return toAdminItemDto(record);
+  }
+
+  restoreItem(id: string): AdminItemDto {
+    const record = this.repository.restore(id, this.clock().toISOString());
+    if (record === null) {
+      throw new NotFoundError('Item not found');
+    }
+    return toAdminItemDto(record);
+  }
+
+  async deleteItem(id: string, force: boolean): Promise<DeleteItemResponse> {
+    const deleted = this.repository.deleteById(id, { force });
+    if (deleted.imageKind === 'upload' && deleted.imageValue !== null) {
+      await deleteUploadedImage(this.uploadsDir, deleted.imageValue);
+    }
+    return { deleted: true, id: deleted.id };
+  }
+
+  async uploadItemImage(id: string, data: Buffer): Promise<AdminItemDto> {
+    if (this.repository.findById(id) === null) {
+      throw new NotFoundError('Item not found');
+    }
+
+    const filename = await saveUploadedImage(this.uploadsDir, data);
+
+    let updated;
+    try {
+      updated = this.repository.update(id, {
+        imageKind: 'upload',
+        imageValue: filename,
+        nowIso: this.clock().toISOString(),
+      });
+    } catch (err) {
+      await deleteUploadedImage(this.uploadsDir, filename);
+      throw err;
+    }
+
+    if (updated === null) {
+      await deleteUploadedImage(this.uploadsDir, filename);
+      throw new NotFoundError('Item not found');
+    }
+
+    if (
+      updated.previousImageKind === 'upload' &&
+      updated.previousImageValue !== null &&
+      updated.previousImageValue !== filename
+    ) {
+      await deleteUploadedImage(this.uploadsDir, updated.previousImageValue);
+    }
+
+    return toAdminItemDto(updated.item);
+  }
+
+  async deleteItemImage(id: string): Promise<AdminItemDto> {
+    const updated = this.repository.update(id, {
+      imageKind: null,
+      imageValue: null,
+      nowIso: this.clock().toISOString(),
+    });
+
+    if (updated === null) {
+      throw new NotFoundError('Item not found');
+    }
+
+    if (updated.previousImageKind === 'upload' && updated.previousImageValue !== null) {
+      await deleteUploadedImage(this.uploadsDir, updated.previousImageValue);
+    }
+
+    return toAdminItemDto(updated.item);
+  }
+}

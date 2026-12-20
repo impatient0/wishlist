@@ -1,0 +1,205 @@
+// Shared JSON Schemas for items CRUD and DTOs governed by ADRs 0003, 0005, and 0006.
+// Every response envelope uses top-level type: 'object' for MCP SDK v2 compatibility (ADR 0005).
+
+export interface MoneyDto {
+  amount: number;
+  currency: string;
+}
+
+export interface ItemImageDto {
+  kind: 'upload' | 'url';
+  url: string;
+}
+
+// AdminItem wire DTO — NEVER includes reservation status or visitor data (ADR 0004).
+export interface AdminItemDto {
+  id: string;
+  name: string;
+  description: string;
+  link: string | null;
+  price: MoneyDto | null;
+  tags: string[];
+  image: ItemImageDto | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ListItemsQuery {
+  includeArchived?: boolean;
+  tag?: string;
+  search?: string;
+}
+
+export interface CreateItemBody {
+  name: string;
+  description?: string;
+  link?: string | null;
+  price?: MoneyDto | null;
+  tags?: string[];
+  imageUrl?: string | null;
+}
+
+export interface UpdateItemBody {
+  name?: string;
+  description?: string;
+  link?: string | null;
+  price?: MoneyDto | null;
+  tags?: string[];
+  imageUrl?: string | null;
+}
+
+export interface DeleteItemQuery {
+  force?: boolean;
+}
+
+export interface DeleteItemResponse {
+  deleted: true;
+  id: string;
+}
+
+export const moneySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['amount', 'currency'],
+  properties: {
+    amount: { type: 'number', minimum: 0 },
+    currency: { type: 'string', pattern: '^[A-Z]{3}$' },
+  },
+} as const;
+
+export const itemImageSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['kind', 'url'],
+  properties: {
+    kind: { type: 'string', enum: ['upload', 'url'] },
+    url: { type: 'string', minLength: 1 },
+  },
+} as const;
+
+export const adminItemSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [
+    'id',
+    'name',
+    'description',
+    'link',
+    'price',
+    'tags',
+    'image',
+    'archivedAt',
+    'createdAt',
+    'updatedAt',
+  ],
+  properties: {
+    id: { type: 'string', minLength: 1 },
+    name: { type: 'string', minLength: 1, maxLength: 200 },
+    description: { type: 'string', maxLength: 4000 },
+    link: { type: ['string', 'null'], maxLength: 2048 },
+    price: { anyOf: [moneySchema, { type: 'null' }] },
+    tags: {
+      type: 'array',
+      maxItems: 20,
+      items: { type: 'string', minLength: 1, maxLength: 40 },
+    },
+    image: { anyOf: [itemImageSchema, { type: 'null' }] },
+    archivedAt: { type: ['string', 'null'] },
+    createdAt: { type: 'string' },
+    updatedAt: { type: 'string' },
+  },
+} as const;
+
+export const itemIdParamsSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['id'],
+  properties: {
+    id: { type: 'string', minLength: 1 },
+  },
+} as const;
+
+export const listItemsQuerySchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    includeArchived: { type: 'boolean' },
+    tag: { type: 'string', minLength: 1, maxLength: 40 },
+    search: { type: 'string', maxLength: 200 },
+  },
+} as const;
+
+export const listItemsResponseSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      items: adminItemSchema,
+    },
+  },
+} as const;
+
+export const itemResponseSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['item'],
+  properties: {
+    item: adminItemSchema,
+  },
+} as const;
+
+export const createItemBodySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['name'],
+  properties: {
+    name: { type: 'string', minLength: 1, maxLength: 200 },
+    description: { type: 'string', maxLength: 4000 },
+    link: { type: ['string', 'null'], maxLength: 2048 },
+    price: { anyOf: [moneySchema, { type: 'null' }] },
+    tags: {
+      type: 'array',
+      maxItems: 20,
+      items: { type: 'string', minLength: 1, maxLength: 40 },
+    },
+    imageUrl: { type: ['string', 'null'], maxLength: 2048 },
+  },
+} as const;
+
+export const updateItemBodySchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    name: { type: 'string', minLength: 1, maxLength: 200 },
+    description: { type: 'string', maxLength: 4000 },
+    link: { type: ['string', 'null'], maxLength: 2048 },
+    price: { anyOf: [moneySchema, { type: 'null' }] },
+    tags: {
+      type: 'array',
+      maxItems: 20,
+      items: { type: 'string', minLength: 1, maxLength: 40 },
+    },
+    imageUrl: { type: ['string', 'null'], maxLength: 2048 },
+  },
+} as const;
+
+export const deleteItemQuerySchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    force: { type: 'boolean' },
+  },
+} as const;
+
+export const deleteItemResponseSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['deleted', 'id'],
+  properties: {
+    deleted: { type: 'boolean', const: true },
+    id: { type: 'string', minLength: 1 },
+  },
+} as const;
