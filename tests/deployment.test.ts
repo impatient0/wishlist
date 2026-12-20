@@ -133,25 +133,41 @@ describe('deployment configuration (ADR 0002)', () => {
     assert.equal(resolvedConfig.fxRefreshIntervalMs, 43_200_000);
   });
 
-  it('configures GitHub Actions CI to test PRs and pushes and publish linux/amd64 GHCR images only on main', () => {
+  it('configures GitHub Actions CI to test backend and frontend in parallel and publish linux/amd64 GHCR images only on main', () => {
     const workflow = readRepoFile('.github/workflows/ci.yml');
 
     assert.match(workflow, /^\s*pull_request:/m);
     assert.match(workflow, /^\s*push:\n\s*branches:\n\s*-\s*main/m);
 
     const parts = workflow.split(/^\s*build-and-push:/m);
-    assert.equal(parts.length, 2, 'expected test and build-and-push jobs');
-    const testSection = parts[0] ?? '';
+    assert.equal(parts.length, 2, 'expected verification and build-and-push jobs');
+    const verifySection = parts[0] ?? '';
     const publishSection = parts[1] ?? '';
 
-    assert.match(testSection, /^permissions:\n\s*contents:\s*read$/m);
-    assert.match(testSection, /node-version:\s*24/);
-    assert.match(testSection, /cache:\s*npm/);
-    assert.match(testSection, /run:\s*npm ci/);
-    assert.match(testSection, /run:\s*npm run typecheck/);
-    assert.match(testSection, /run:\s*npm test/);
+    const verifyJobs = verifySection.split(/^\s*frontend:/m);
+    assert.equal(verifyJobs.length, 2, 'expected parallel test and frontend jobs');
+    const backendSection = verifyJobs[0] ?? '';
+    const frontendSection = verifyJobs[1] ?? '';
 
-    assert.match(publishSection, /^\s*needs:\s*test$/m);
+    assert.match(backendSection, /^permissions:\n\s*contents:\s*read$/m);
+    assert.match(backendSection, /node-version:\s*24/);
+    assert.match(backendSection, /cache:\s*npm/);
+    assert.match(backendSection, /run:\s*npm ci/);
+    assert.match(backendSection, /run:\s*npm run typecheck/);
+    assert.match(backendSection, /run:\s*npm test/);
+
+    assert.match(frontendSection, /working-directory:\s*frontend/);
+    assert.match(frontendSection, /node-version:\s*24/);
+    assert.match(frontendSection, /cache:\s*npm/);
+    assert.match(frontendSection, /cache-dependency-path:\s*frontend\/package-lock\.json/);
+    assert.match(frontendSection, /run:\s*npm ci/);
+    assert.match(frontendSection, /run:\s*npm audit/);
+    assert.match(frontendSection, /run:\s*npm run typecheck/);
+    assert.match(frontendSection, /run:\s*npm test/);
+    assert.match(frontendSection, /run:\s*npm run lint:design/);
+    assert.match(frontendSection, /run:\s*npm run build/);
+
+    assert.match(publishSection, /^\s*needs:\s*\[test,\s*frontend\]$/m);
     assert.match(
       publishSection,
       /^\s*if:\s*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'$/m,
