@@ -199,6 +199,28 @@ export class ItemsRepository {
     return mapRow(row, this.loadTagsForItem(id));
   }
 
+  findMissingItemIds(ids: readonly string[]): string[] {
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const uniqueIds = [...new Set(ids)];
+    const found = new Set<string>();
+    const chunkSize = 500;
+    for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+      const chunk = uniqueIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const rows = this.db
+        .prepare(`SELECT id FROM items WHERE id IN (${placeholders})`)
+        .all(...chunk) as Array<{ id: string }>;
+      for (const row of rows) {
+        found.add(row.id);
+      }
+    }
+
+    return uniqueIds.filter((id) => !found.has(id));
+  }
+
   create(input: CreateItemRecordInput): ItemRecord {
     assertPricePairing(input.priceMinor, input.priceCurrency);
 
