@@ -20,6 +20,13 @@ describe('localization dictionary', () => {
     expect(Object.keys(DICTIONARIES.ru).sort()).toEqual(Object.keys(DICTIONARIES.en).sort());
   });
 
+  it('omits the unused recDone key and keeps recDoneCount formatted in both locales', () => {
+    expect('recDone' in DICTIONARIES.ru).toBe(false);
+    expect('recDone' in DICTIONARIES.en).toBe(false);
+    expect(getDictionary('ru').recDoneCount(2)).toBe('БРОНИ ВОССТАНОВЛЕНЫ · 2\u00A0ПОЗИЦИИ');
+    expect(getDictionary('en').recDoneCount(1)).toBe('RESERVATIONS RESTORED · 1\u00A0ITEM');
+  });
+
   it('keeps visitor colophon copy free of FX provider names and technical jargon', () => {
     for (const locale of ['ru', 'en'] as const) {
       const dict = getDictionary(locale);

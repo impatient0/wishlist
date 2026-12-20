@@ -72,7 +72,6 @@ export interface Dictionary {
   readonly recRequired: string;
   readonly recInvalid: string;
   readonly recRateLimited: string;
-  readonly recDone: string;
   readonly recDoneCount: (n: number) => string;
   readonly rotated: string;
   readonly alreadyReserved: string;
@@ -271,7 +270,6 @@ const RU: Dictionary = {
   recRequired: '☞ Введите код восстановления.',
   recInvalid: '☞ Такой код не найден. Проверьте символы и попробуйте снова.',
   recRateLimited: '☞ Слишком много попыток. Подождите немного и попробуйте снова.',
-  recDone: 'БРОНИ ВОССТАНОВЛЕНЫ В ЭТОМ БРАУЗЕРЕ',
   recDoneCount: (n) =>
     `БРОНИ ВОССТАНОВЛЕНЫ · ${n}\u00A0${pluralRu(n, 'ПОЗИЦИЯ', 'ПОЗИЦИИ', 'ПОЗИЦИЙ')}`,
   rotated: 'НОВЫЙ КОД ВЫПУЩЕН · СТАРЫЙ БОЛЬШЕ НЕ ДЕЙСТВУЕТ',
@@ -481,7 +479,6 @@ const EN: Dictionary = {
   recRequired: '☞ Enter your recovery code.',
   recInvalid: '☞ Code not found. Check the characters and try again.',
   recRateLimited: '☞ Too many attempts. Please wait a moment and try again.',
-  recDone: 'RESERVATIONS RESTORED IN THIS BROWSER',
   recDoneCount: (n) => `RESERVATIONS RESTORED · ${n}\u00A0${n === 1 ? 'ITEM' : 'ITEMS'}`,
   rotated: 'NEW CODE ISSUED · OLD ONE NO LONGER WORKS',
   alreadyReserved: 'SOMEONE ALREADY RESERVED THIS GIFT · LIST REFRESHED',
