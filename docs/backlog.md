@@ -7,33 +7,9 @@
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- **Slice 1 (Wave 1, Gear 2): Project scaffold, config, SQLite migration runner, and Fastify server shell**
-  - **Core files:**
-    [`AGENTS.md`](../AGENTS.md), [ADR 0002](adr/0002-stack-and-module-architecture.md), [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
-  - **Governed contracts authorized:**
-    Create `package.json` (`type: "module"`, Fastify 5 + `@fastify/cookie` + `@fastify/multipart` + `@fastify/rate-limit` + `@fastify/static` + `better-sqlite3` + `@modelcontextprotocol/server` + `@modelcontextprotocol/node` + TypeScript), `tsconfig.json`, `.env.example`, full initial SQLite migration (`001_initial_schema.sql` matching the exact DDL in [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md) and [ADR 0004](adr/0004-auth-privacy-and-reservations.md)), and `GET /health` ([ADR 0006](adr/0006-api-contract.md)).
-  - **Scope & acceptance criteria:**
-    - Initialize the Node 24 TypeScript project layout specified in [ADR 0002](adr/0002-stack-and-module-architecture.md) with `npm run build`, `npm run typecheck`, `npm run dev`, `npm start`, `npm test`, `npm run hash-password`, and `npm run hash-token`.
-    - Implement `config` loading (strict production validation of `APP_ORIGIN` and `OWNER_PASSWORD_HASH`), SQLite connection (`WAL`, `foreign_keys = ON`, `busy_timeout = 5000`), transactional migration runner (`schema_migrations` table, copying `.sql` migrations into `dist/`), and shared libs (`Clock`, `AppError` envelope mapping, `scrypt` password hashing/verification, CSPRNG/SHA-256/Crockford token helpers).
-    - Implement `buildServer()` wiring global error handler (`{ error: { code, message } }`), `@fastify/cookie`, `@fastify/rate-limit`, `GET /health` (`200 { ok: true }`), and non-disclosing root `GET /` (exposes zero wishlist data).
-    - Add CLI helpers `hash-password` and `hash-token` under the scripts directory.
-    - Add deterministic `node --test` tests verifying migrations (idempotent re-run + table/check constraints), password/token crypto helpers, config validation, and `GET /health` via `app.inject()`.
-  - **Verification:**
-    `npm run typecheck && npm test`
-
-## Ready, unblocked
-<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
-
-- None currently queued (Waves 2–5 unlock sequentially as Slice 1 and its downstream milestones land).
-
-## Gated on an in-flight milestone
-<!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
-
 - **Slice 2 (Wave 2 — parallel with Slice 8, Gear 2): Owner authentication & static Bearer middleware**
-  - **Unblocking condition:**
-    Slice 1 merged on `main`.
-  - **Contracts & specs:**
-    [ADR 0002](adr/0002-stack-and-module-architecture.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
+  - **Core files:**
+    `src/server.ts`, `src/config.ts`, `src/lib/password.ts`, `src/lib/tokens.ts`, `src/lib/errors.ts`, `src/db/migrations/001_initial_schema.sql`, [ADR 0002](adr/0002-stack-and-module-architecture.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
   - **Scope & acceptance criteria:**
     - Implement `auth` repository, service, and routes:
       `POST /api/admin/session` (rate-limited 10/15min per IP, sets `owner_session` `HttpOnly; SameSite=Lax; Path=/` cookie with `Secure` in production, 30-day expiry stored hashed in `owner_sessions`), `GET /api/admin/session`, and `DELETE /api/admin/session`.
@@ -44,10 +20,8 @@
     `npm run typecheck && npm test`
 
 - **Slice 8 (Wave 2 — parallel with Slice 2, Gear 2): Production Dockerfile, compose.yaml, and GitHub Actions GHCR workflow**
-  - **Unblocking condition:**
-    Slice 1 merged on `main`.
-  - **Contracts & specs:**
-    [ADR 0002](adr/0002-stack-and-module-architecture.md).
+  - **Core files:**
+    `package.json`, `package-lock.json`, `tsconfig.json`, `.env.example`, `src/index.ts`, [ADR 0002](adr/0002-stack-and-module-architecture.md).
   - **Scope & acceptance criteria:**
     - Add multi-stage `Dockerfile` (`node:24-bookworm-slim`, non-root UID/GID `10001` `app:app`, `/app/data` directory, `EXPOSE 3000`) and `.dockerignore`.
     - Add production `compose.yaml` binding `127.0.0.1:${APP_PORT:-3001}:3000`, mounting `./data:/app/data`, deriving `APP_ORIGIN=https://${APP_DOMAIN}`, configuring `/health` healthcheck, and requiring secrets via `.env` (zero hardcoded IPs, domains, or secrets).
@@ -55,9 +29,17 @@
   - **Verification:**
     `npm run typecheck && npm test`
 
+## Ready, unblocked
+<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
+
+- None currently queued (Waves 3–5 unlock sequentially as Wave 2 and its downstream milestones land).
+
+## Gated on an in-flight milestone
+<!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
+
 - **Slice 3 (Wave 3 — parallel with Slice 4, Gear 2): Multi-currency FX cache & provider adapters**
   - **Unblocking condition:**
-    Slices 1 and 2 merged on `main`.
+    Slice 2 merged on `main`.
   - **Contracts & specs:**
     [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0006](adr/0006-api-contract.md).
   - **Scope & acceptance criteria:**
@@ -68,7 +50,7 @@
 
 - **Slice 4 (Wave 3 — parallel with Slice 3, Gear 2): Items CRUD, tags, archive/restore, and local image uploads**
   - **Unblocking condition:**
-    Slices 1 and 2 merged on `main`.
+    Slice 2 merged on `main`.
   - **Contracts & specs:**
     [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
   - **Scope & acceptance criteria:**
