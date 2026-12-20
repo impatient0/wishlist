@@ -12,12 +12,14 @@ async function main(): Promise<void> {
     runMigrations(db, { clock: systemClock });
     const app = await buildServer({ config, db, clock: systemClock });
 
+    let stopFxRefresh: () => void = () => {};
     let closing = false;
     const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
       if (closing) {
         return;
       }
       closing = true;
+      stopFxRefresh();
       app.log.info({ signal }, 'Shutting down gracefully');
       try {
         await app.close();
@@ -42,6 +44,8 @@ async function main(): Promise<void> {
     });
 
     await app.listen({ port: config.port, host: config.host });
+    // ADR 0003: start non-blocking FX refresh/timer after binding; skipped when interval is 0.
+    stopFxRefresh = app.fxService.startPeriodicRefresh(config.fxRefreshIntervalMs, app.log);
   } catch (err) {
     try {
       db.close();

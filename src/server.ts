@@ -11,6 +11,14 @@ import { createRequireOwnerAuth } from './modules/auth/middleware.js';
 import { AuthRepository } from './modules/auth/repository.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { AuthService } from './modules/auth/service.js';
+import {
+  createCbrProvider,
+  createOpenErApiProvider,
+  type FxFetch,
+} from './modules/fx/providers.js';
+import { FxRepository } from './modules/fx/repository.js';
+import { registerFxRoutes } from './modules/fx/routes.js';
+import { FxService } from './modules/fx/service.js';
 import { MAX_IMAGE_BYTES } from './modules/items/images.js';
 import { ItemsRepository } from './modules/items/repository.js';
 import { registerItemRoutes } from './modules/items/routes.js';
@@ -21,6 +29,8 @@ export interface ServerOptions {
   // Passed into domain modules as routes are registered in subsequent slices (ADR 0002).
   db: Database.Database;
   clock?: Clock;
+  // Defaults to global fetch in production; injected in tests for zero live network calls (ADR 0002).
+  fxFetch?: FxFetch;
   logger?: boolean;
 }
 
@@ -70,6 +80,15 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const requireOwnerAuth = createRequireOwnerAuth(authService, config.appOrigin);
   app.decorateRequest('authMethod', null);
   app.decorate('requireOwnerAuth', requireOwnerAuth);
+
+  const fxFetch = options.fxFetch ?? fetch;
+  const fxRepository = new FxRepository(options.db);
+  const fxService = new FxService({
+    repository: fxRepository,
+    providers: [createOpenErApiProvider(fxFetch), createCbrProvider(fxFetch)],
+    clock,
+  });
+  app.decorate('fxService', fxService);
 
   const uploadsDir = path.join(config.dataDir, 'uploads');
   const itemsRepository = new ItemsRepository(options.db);
@@ -155,6 +174,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   await app.register(registerAuthRoutes, {
     config,
     authService,
+  });
+
+  await app.register(registerFxRoutes, {
+    fxService,
   });
 
   await app.register(registerItemRoutes, {
