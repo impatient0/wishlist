@@ -134,6 +134,7 @@ Every Markdown file in a rigged repository follows two mechanical invariants enf
 <!-- Managed by `rig update` / `rig check-docs`. Do not edit between AGENT-RIG:DOCS:START and AGENT-RIG:DOCS:END. -->
 ## Documentation Index
 
+- [`docs/DESIGN.md`](docs/DESIGN.md) — Design System: "Broadsheet & Planner" — Visual design system — broadsheet/planner direction, colour and type tokens, ruled grid, skeuomorphic components, motion, and enforcement rules for the frontend.
 - [`docs/backlog.md`](docs/backlog.md) — Backlog — Actionability-tiered queue of unlanded implementation slices, gated milestones, open decisions, and rejected ideas.
 - [`docs/adr/0001-record-architecture-decisions.md`](docs/adr/0001-record-architecture-decisions.md) — ADR 0001: Record Architecture Decisions — Record architectural decisions and rejected alternatives as numbered Markdown ADRs under docs/adr/.
 - [`docs/adr/0002-stack-and-module-architecture.md`](docs/adr/0002-stack-and-module-architecture.md) — ADR 0002: Stack, SQLite Storage, and Modular Monolith Architecture — TypeScript on Node 24 with Fastify 5, better-sqlite3, raw SQL migrations, single-container Docker deployment, and modular routes -> service -> repository boundaries.
@@ -141,6 +142,7 @@ Every Markdown file in a rigged repository follows two mechanical invariants enf
 - [`docs/adr/0004-auth-privacy-and-reservations.md`](docs/adr/0004-auth-privacy-and-reservations.md) — ADR 0004: Authentication, Privacy, Spoiler Protection, and No-Account Reservations — Single-owner cookie and Bearer auth, unguessable privacy-hardened views, owner spoiler protection with reserved-item delete guard, and no-account reservations with recovery codes.
 - [`docs/adr/0005-mcp-in-process-adapter.md`](docs/adr/0005-mcp-in-process-adapter.md) — ADR 0005: In-Process MCP Server Adapter with Static Bearer Auth — Stateless Streamable HTTP /mcp endpoint inside Fastify using the official TypeScript SDK v2, static Bearer auth, and shared JSON Schemas.
 - [`docs/adr/0006-api-contract.md`](docs/adr/0006-api-contract.md) — ADR 0006: HTTP REST API Contract — Complete HTTP route table, wire DTO shapes, status codes, and security headers authorizing backend API contracts for Gear 2 slices.
+- [`docs/adr/0007-frontend-packaging.md`](docs/adr/0007-frontend-packaging.md) — ADR 0007: Frontend Packaging, Serving, and Client Conventions (Proposed) — Frontend packaging — Vite + React + TypeScript + Tailwind in a frontend/ package, self-hosted fonts, RU/EN and light/dark, served as static SPA assets by Fastify.
 <!-- AGENT-RIG:DOCS:END -->
 
 # Project Context
@@ -158,8 +160,8 @@ Personal single-owner wishlist web app with dynamic/manual shareable views, mult
 - **MCP & HTTP API Contracts:**
   In-process stateless Streamable HTTP `/mcp` adapter over domain services ([ADR 0005](docs/adr/0005-mcp-in-process-adapter.md)) and governed REST contract ([ADR 0006](docs/adr/0006-api-contract.md)).
 - **Frontend:**
-  Deferred to Phase 2 under `.rig/rules/ui-change-gate.md`;
-  once a separate `frontend/` package or SPA workspace is added, define path-scoped verification gates here alongside the full gate.
+  Phase 2 `frontend/` package (Vite + React + TypeScript + Tailwind) per [ADR 0007](docs/adr/0007-frontend-packaging.md), implementing the "Broadsheet & Planner" visual system in [DESIGN.md](docs/DESIGN.md) under `.rig/rules/ui-change-gate.md`;
+  once the `frontend/` package lands, define path-scoped verification gates here alongside the full gate.
 - **Deployment:**
   Single non-root Docker container (UID/GID `10001`, loopback `127.0.0.1:3001:3000`, `/app/data` volume, `/health` check) behind host Caddy TLS, built and published to GHCR via GitHub Actions.
 

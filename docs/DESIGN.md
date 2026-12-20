@@ -1,0 +1,287 @@
+---
+description: Visual design system — broadsheet/planner direction, colour and type tokens, ruled grid, skeuomorphic components, motion, and enforcement rules for the frontend.
+---
+
+# Design System: "Broadsheet & Planner"
+
+Status: **Draft** — pending human approval under `.rig/rules/ui-change-gate.md` (Slice 9).
+Frontend packaging and runtime decisions live in [ADR 0007](adr/0007-frontend-packaging.md);
+this document is the normative visual reference that Slice 10 (`/v/:slug`) and Slice 11 (`/admin`) implement.
+
+## 1. Direction
+
+The app looks like a printed object, not a software product.
+The public share page is the **front page of a small broadsheet**:
+masthead, dateline, ruled columns, classified-style entries.
+The owner admin is the **planner / ledger** of the same publication:
+numbered ruled rows, dates in the margin, a pen-ink margin line.
+Both share one token set, one type system, and one component kit;
+only page layout differs.
+
+Guiding principles:
+
+1. **Ink on paper.**
+   High contrast, flat colour, no gradients, no blur, no soft shadows, no translucency-as-decoration.
+2. **Rules, not boxes.**
+   Structure comes from 1px ink rules on a shared grid, not from floating cards with gaps.
+3. **Square corners everywhere.**
+   `border-radius: 0` on every element, with no exceptions in production CSS.
+4. **One spot colour with one meaning.**
+   Vermilion is "ink from a stamp or a pen" — it marks state, emphasis, and the hand of a person, never decoration.
+5. **Typography over iconography.**
+   Printer's glyphs and words, never emoji or icon libraries.
+6. **Low-effort skeuomorphism, applied sparingly.**
+   Stamps, a perforated tear-off sticker, index tabs, letterpress buttons — and nothing else.
+
+## 2. Colour Tokens
+
+All colours come from this table;
+no other hex values may appear in frontend source outside the token stylesheet.
+
+| Token | Light ("paper") | Dark ("inverted broadsheet") | Use |
+| :--- | :--- | :--- | :--- |
+| `--paper` | `#F4F0E6` | `#12110F` | Page background |
+| `--paper-sunk` | `#EAE4D6` | `#1E1C18` | Sticker stock, pressed states, inset fields |
+| `--ink` | `#111111` | `#F1ECE0` | Body text, rules, primary button fill |
+| `--ink-2` | `#3A3631` | `#C9C2B4` | Secondary text (descriptions, captions, metadata) |
+| `--vermilion` | `#B8321C` | `#FF5A3C` | Stamps, active tab bar, button hover offset, errors, margin line |
+| `--rule-faint` | `--ink` at 18% | `--ink` at 22% | Decorative planner ruling only; never carries meaning |
+
+Contrast requirements (WCAG 2.2):
+
+- `--ink` on `--paper`:
+  ≥ 15:1 in both modes.
+- `--ink-2` on `--paper`:
+  ≥ 9:1 in both modes — secondary text is still dark, never grey-on-grey.
+- `--vermilion` on `--paper`:
+  ≥ 4.5:1 in both modes (light ≈ 5.2:1, dark ≈ 6.1:1), so vermilion may carry text.
+- No other text colour exists.
+  Disabled or unavailable content uses `--ink-2` plus a typographic or stamp signal, never reduced opacity alone.
+
+Dark mode is a true inversion of the broadsheet (light ink on near-black stock) with a brighter vermilion;
+it is not a separate palette.
+Mode defaults to `prefers-color-scheme` and can be toggled manually (persisted in `localStorage`).
+
+## 3. Typography
+
+All faces are self-hosted (OFL) with `latin` and `cyrillic` subsets — never loaded from a third-party CDN ([ADR 0007](adr/0007-frontend-packaging.md)).
+
+| Role | Face | Sizes | Notes |
+| :--- | :--- | :--- | :--- |
+| Display | Playfair Display (700, 900, 700 italic) | ≥ 20px only | Mastheads, page titles, item names, modal titles |
+| Body | PT Serif (400, 700, 400 italic) | 15–17px body, 13px captions | Descriptions, ledes, form text, buttons |
+| Labels | PT Serif 700, uppercase, `letter-spacing: 0.08em` | 12px | Section labels, tab labels, datelines |
+| Figures | JetBrains Mono (400, 700) | 13–16px | Prices, recovery codes, slugs, item numbers, stamps, toasts |
+
+Rules:
+
+- Minimum text size is 12px everywhere.
+- Playfair Display is never used below 20px (its hairlines break up, especially in dark mode).
+- Prices use `font-variant-numeric: tabular-nums` and are formatted with `Intl.NumberFormat` for the active locale.
+- Russian copy uses «ёлочки» quotes, `—` dashes with spaces, and a non-breaking space before `₽` and inside digit groups;
+  English copy uses “curly quotes”.
+- Line length for body copy stays within 45–75 characters.
+
+## 4. Grid, Rules, and Layout
+
+- **Content column:**
+  max width 1200px, centred, 24px side padding (16px below 640px).
+- **Rules:**
+  structural lines are `1px solid var(--ink)`.
+  Planner ruling (admin ledger background lines) uses `--rule-faint`.
+- **Masthead rule:**
+  an Oxford rule under every masthead — `3px solid var(--ink)`, 2px gap, `1px solid var(--ink)` (heavy over hairline).
+- **Shared-border item grid:**
+  items tile with **zero gap**;
+  the grid draws its outer top/left rule and every cell draws its right/bottom rule, so adjacent entries share one 1px line like newspaper columns.
+  Columns: 1 below 640px, 2 from 640px, 3 from 1024px.
+- **Spacing scale:**
+  multiples of 4px (4, 8, 12, 16, 24, 32, 48).
+- **Corners:**
+  0 everywhere.
+- **Elevation:**
+  none, except the hard offsets listed in [Components](#5-components).
+
+## 5. Components
+
+### 5.1 Masthead & Dateline (public page)
+
+- Top line (labels style, `--ink-2`):
+  localized date on the left, item count on the right (e.g. «20 декабря 2026» · «7 позиций»), with the language and mode toggles at the far right.
+- Title: the view name in Playfair Display 900, 40–56px desktop / 30–36px mobile, centred.
+- Oxford rule underneath.
+- Lede: the view description in PT Serif italic, 17px, centred, max 60ch.
+- Standfirst (optional):
+  budget bounds in JetBrains Mono, e.g. «Бюджет · до 3 000 ₽».
+
+### 5.2 Item Entry (public grid cell)
+
+Top to bottom:
+
+1. **Number** — `№ 01` in JetBrains Mono 12px, `--ink-2`, top-left of the cell.
+2. **Photo** (if present) — 4:3, `object-fit: cover`, framed by a 1px ink rule, followed by a caption line in labels style:
+   shop domain + ` ↗` (outbound link with `rel="noreferrer noopener"`).
+   See [Photo Treatment](#54-photo-treatment).
+3. **Name** — Playfair Display 700, 20–22px.
+4. **Price** — JetBrains Mono 700, 16px, right-aligned on the name's baseline row or on its own row on mobile;
+   when a display currency is chosen, show `≈ 125 $` with the original price beneath in `--ink-2` 13px.
+   Items without a price show «Любой бюджет» / "Any budget" in labels style.
+5. **Description** — PT Serif 15px, `--ink-2`.
+6. **Tags** — inline `#tag` runs in labels style, `--ink-2`, separated by ` · ` (no chips, no borders).
+7. **Action** — full-width button pinned to the cell bottom (see [Buttons](#55-buttons)), or a stamp state (see [Rubber Stamps](#56-rubber-stamps)).
+
+Items without a photo render as a **classified ad**:
+no image block, a heavier name, and the description in full.
+
+### 5.3 Ledger Row (admin)
+
+- Numbered ruled rows on a planner background:
+  a 1px `--vermilion` vertical margin line 56px from the left, `--rule-faint` row lines.
+- Columns: `№` (mono) in the margin · 64×48 thumbnail (1px rule, always in colour) · name + tags · price (mono, right-aligned) · last-updated date (mono, `--ink-2`) · actions (secondary buttons).
+- Archived rows render the name with a 1px ink strikethrough and an «АРХИВ» / "ARCHIVED" label.
+- **Spoiler protection:**
+  ledger rows, view previews, and every admin surface render zero reservation information ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)).
+- Below 640px each row stacks into a ruled block (number + name line, meta line, action line).
+
+### 5.4 Photo Treatment
+
+- On devices with a fine pointer that can hover (`@media (hover: hover) and (pointer: fine)`), public photos render `filter: grayscale(1) contrast(1.05)` by default and switch to full colour while their entry is `:hover` or `:focus-within`.
+- On all other devices (touch phones, tablets, touch laptops) photos always render in colour.
+- Photos of items `reserved_by_other` stay greyscale on every device, as a secondary "unavailable" signal next to the stamp.
+- Admin thumbnails are always in colour (the owner needs to identify items).
+- Missing or failed images fall back to the classified-ad layout, never to a broken-image icon.
+
+### 5.5 Buttons
+
+All buttons are sharp rectangles, minimum 44px tall on touch devices and 36px on fine-pointer devices, text in PT Serif 700 at 15px.
+
+| Variant | Rest | Hover (fine pointer only) | Pressed |
+| :--- | :--- | :--- | :--- |
+| Primary | `--ink` fill, `--paper` text, 1px `--ink` border | `translate(-3px, -3px)` + `box-shadow: 3px 3px 0 var(--vermilion)` | `translate(0, 0)`, no shadow |
+| Secondary | `--paper` fill, `--ink` text, 1px `--ink` border | `translate(-2px, -2px)` + `box-shadow: 2px 2px 0 var(--ink)` | `translate(0, 0)`, `--paper-sunk` fill |
+| Destructive | `--paper` fill, `--vermilion` text and border | as Secondary with a `--vermilion` offset | `--vermilion` fill, `--paper` text |
+| Text link | `--ink` text, 1px underline | `--vermilion` text | — |
+
+- State changes are **instant** (no transitions) — a letterpress block, not an animation.
+- On touch devices there is no lift;
+  pressed state is the only feedback.
+- Disabled buttons are not used for unavailable gifts — the stamp replaces the button.
+
+### 5.6 Rubber Stamps
+
+Reservation state on public entries is shown with an ink rubber stamp replacing the action button:
+
+| State | Text (RU / EN) | Ink | Extra |
+| :--- | :--- | :--- | :--- |
+| `reserved_by_me` | «ВАШ ПОДАРОК» / "YOUR GIFT" | `--vermilion` | A text-link «Отменить бронь» / "Cancel reservation" sits beneath the stamp |
+| `reserved_by_other` | «ЗАБРОНИРОВАНО» / "RESERVED" | `--ink` at 70% | Entry name and description switch to `--ink-2`; photo stays greyscale |
+
+Construction:
+
+- JetBrains Mono 700 uppercase, `letter-spacing: 0.12em`, 15px, inside a double border (`3px double`) with 6px padding.
+- Rotation between −7° and −4°, derived deterministically from the item ID so it is stable across reloads.
+- **Ink dirt mask:**
+  an inline SVG `feTurbulence` noise mask applied via `mask-image` gives imperfect, uneven ink coverage.
+  Ship a fixed set of 6 mask variants and select one by hashing the item ID, so stamps on one page never look identical.
+  No raster texture files.
+- A stamp never covers the item name or price;
+  it occupies the action slot at the bottom of the entry.
+- Accessibility: the stamp text is real text, with the full status conveyed in the accessible name.
+
+### 5.7 Perforated Recovery Sticker
+
+Shown once after a visitor's first reservation returns `recoveryCode` ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)), placed between the masthead and the grid:
+
+- `--paper-sunk` stock, 1px `--ink` border, `box-shadow: 2px 2px 0 var(--ink)` (the only non-button hard offset besides modals).
+- Top edge is a **perforation**:
+  a row of 6px holes (radial-gradient punched to `--paper`) along a dashed rule, with a `✂` glyph at its left end.
+- Content: a labels-style heading, a one-sentence explanation, the code in JetBrains Mono 700 at 20px (`XXXX-XXXX-XXXX-XXXX`, selectable), then «Скопировать код» (primary) and «Скопировать ссылку» (secondary, copies `/v/<slug>#recover=<code>`).
+- Dismiss control «Оторвать» / "Tear off" removes it instantly;
+  the code stays reachable later via the «Мои брони» / "My reservations" control in the masthead.
+
+### 5.8 Index Tabs (filters & tag filters)
+
+- A horizontal row of rectangular tabs sitting on a 1px `--ink` baseline, horizontally scrollable on narrow screens.
+- Inactive tab: `--ink-2` text in labels style, 1px `--ink` top/left/right borders, `--paper-sunk` fill, sitting 4px lower than the active tab.
+- Active tab: `--paper` fill, `--ink` text, a 3px `--vermilion` top bar, and no bottom border, so it merges into the page below like a physical index divider.
+- Public page tab rows: availability («Все» / «Свободные» / «Мои брони») and tags (`#tag`).
+- Admin tab rows: «Подарки» / «Подборки» sections and active/archived filters.
+
+### 5.9 Inputs & Selects
+
+- 1px `--ink` border, `--paper` fill, `--ink` text, 0 radius, 40px minimum height (44px on touch).
+- Labels above fields in labels style.
+- Validation errors: field border and message in `--vermilion`, message prefixed with `☞`.
+- Native `<select>` styled flat with a custom `▾` glyph.
+
+### 5.10 Modals & Toasts
+
+- Modal: `--paper` slip, 1px `--ink` border, Oxford rule under the title, `box-shadow: 6px 6px 0 var(--ink)`, max width 520px;
+  backdrop is `--ink` at 45% with no blur.
+- The `409 ITEM_RESERVED` guard modal has a `--vermilion` labels-style kicker («ВНИМАНИЕ» / "WARNING"), offers «В архив» (primary) and «Удалить всё равно» (destructive), and maps to `DELETE ...?force=true` only on explicit confirmation ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)).
+- Toast: a teleprinter strip — `--ink` fill, `--paper` text, JetBrains Mono 13px, bottom-centre, auto-dismiss after 3s, announced via `aria-live="polite"`.
+
+### 5.11 Root `/` Page
+
+A static masthead-only page («Приватный вишлист» / "Private wishlist") with one sentence explaining that lists are shared by direct link.
+It renders no data, no view names, and no link to `/admin` ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)).
+
+## 6. Texture & Glyphs
+
+- **Paper texture:**
+  none on the page surface.
+  Up to 4 faint ink specks/blots (inline SVG, `--ink` at 6% light / 3% dark) sit at fixed positions in the outer page margins only, never behind text, and are hidden below 1280px viewport width.
+- **Glyphs (allowed):**
+  `№`, `§`, `☞`, `✂`, `↗`, `✕`, `↻`, `▾`, `·`, `—`, `«»`.
+  Use inline SVG if a glyph is missing from the font stack.
+- **Forbidden:**
+  emoji, icon fonts, and icon component libraries.
+
+## 7. Motion
+
+- Interactive state changes (buttons, tabs, toggles, modals) are instant.
+- The only transition is photo colourisation on hover (`filter` 150ms ease-out).
+- Under `prefers-reduced-motion: reduce`, even that transition is removed.
+
+## 8. Accessibility
+
+- Focus ring: `outline: 2px solid var(--ink); outline-offset: 2px` on every focusable element, never removed.
+- Tap targets ≥ 44×44px on touch devices.
+- All state is conveyed in text (stamps, labels), never by colour alone.
+- Language attribute (`lang="ru"` / `lang="en"`) follows the active locale.
+
+## 9. Localization
+
+- Russian and English.
+  Default comes from `navigator.language` (`ru*` → Russian, otherwise English);
+  a «РУС / ENG» toggle in the masthead overrides it and is persisted in `localStorage`.
+- Item content (names, descriptions, tags) is shown exactly as the owner entered it;
+  only UI chrome is translated.
+
+## 10. Enforcement
+
+These checks keep autonomous slices from drifting back to generic SaaS defaults:
+
+- The Tailwind theme **replaces** (does not extend) `colors` with the tokens above, sets every `borderRadius` key to `0`, and replaces `boxShadow` with only `hard-2`, `hard-3`, and `hard-6` offsets.
+- A frontend lint script fails on any `rounded-*`, `shadow-sm|md|lg|xl|2xl|inner`, `blur-*`, `backdrop-blur-*`, `bg-gradient-*`, raw hex colours outside the token stylesheet, or emoji in source.
+- Slice 10 adds this script to the frontend verification gate.
+
+## Rejected Alternatives
+
+- **"Warm Editorial", "Crisp Studio", and "Tactile Bento" (first Slice 9 mockup):**
+  Rejected as three palette swaps of the same rounded-card SaaS component kit, with low-contrast grey-on-grey text and emoji iconography.
+- **Newsreader and Instrument Serif:**
+  Rejected because their Google Fonts builds lack Cyrillic, and the UI is Russian-first.
+- **Loading fonts from Google Fonts' CDN:**
+  Rejected because it adds a third-party request (and IP disclosure) to every private `/v/:slug` load.
+- **Permanent greyscale or halftone photos:**
+  Rejected because gift buyers need true colour (e.g. "oatmeal or olive");
+  greyscale is limited to the fine-pointer default and taken items.
+- **Neo-brutalist heavy offset shadows on every element:**
+  Rejected as its own trend cliché;
+  hard offsets are reserved for buttons on hover, the recovery sticker, and modals.
+- **Full-surface paper grain:**
+  Rejected because it muddies body text and lowers effective contrast.
+- **Raster stamp textures from the web:**
+  Rejected for licensing uncertainty in a public repository and asset weight;
+  procedural SVG masks are used instead.
