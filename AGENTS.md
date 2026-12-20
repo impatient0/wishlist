@@ -160,8 +160,9 @@ Personal single-owner wishlist web app with dynamic/manual shareable views, mult
 - **MCP & HTTP API Contracts:**
   In-process stateless Streamable HTTP `/mcp` adapter over domain services ([ADR 0005](docs/adr/0005-mcp-in-process-adapter.md)) and governed REST contract ([ADR 0006](docs/adr/0006-api-contract.md)).
 - **Frontend:**
-  Phase 2 `frontend/` package (Vite + React + TypeScript + Tailwind) per [ADR 0007](docs/adr/0007-frontend-packaging.md), implementing the "Broadsheet & Planner" visual system in [DESIGN.md](docs/DESIGN.md) under `.rig/rules/ui-change-gate.md`;
-  once the `frontend/` package lands, define path-scoped verification gates here alongside the full gate.
+  `frontend/` package (Vite + React + strict TypeScript + Tailwind CSS + Vitest) per [ADR 0007](docs/adr/0007-frontend-packaging.md), implementing the "Broadsheet & Planner" visual system in [DESIGN.md](docs/DESIGN.md) under `.rig/rules/ui-change-gate.md`.
+  Slice 10 delivers `/`, `/v/:slug`, and a minimal spoiler-free `/admin` placeholder;
+  Slice 11 replaces the placeholder with the owner ledger UI.
 - **Deployment:**
   Single non-root Docker container (UID/GID `10001`, loopback `127.0.0.1:3001:3000`, `/app/data` volume, `/health` check) behind host Caddy TLS, built and published to GHCR via GitHub Actions.
 
@@ -169,9 +170,14 @@ Personal single-owner wishlist web app with dynamic/manual shareable views, mult
 
 - **Typecheck:**
   `npm run typecheck`
-- **Full verification gate:**
+- **Backend gate (`src/`, `tests/`, `scripts/`, root configs):**
   `npm run typecheck && npm test` (typechecks `src/` and `tests/`, builds TypeScript, copies SQL migrations, and runs `node --test`).
   In the main `architect` session, redirect verbose test output to a scratch log (`npm test > /tmp/wishlist-test.log 2>&1; echo "exit=$?"; tail -20 /tmp/wishlist-test.log`).
+- **Frontend gate (`frontend/`):**
+  Run inside `frontend/`:
+  `npm run typecheck && npm test && npm run lint:design && npm run build` (strict TypeScript check, Vitest unit tests, Broadsheet & Planner design lint, and Vite production build into `frontend/dist/`).
+- **Cross-cutting changes (run both gates):**
+  Any change to [ADR 0006](docs/adr/0006-api-contract.md) wire DTOs, SPA serving in `src/server.ts`, or `Dockerfile`/`.dockerignore` requires running both the backend gate and the frontend gate.
 - **Documentation linters:**
   `rig check-docs` and `rig reflow-docs --check` (run `rig reflow-docs` to reformat and `rig check-docs --fix` to refresh the Documentation Index).
 

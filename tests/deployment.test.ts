@@ -33,6 +33,9 @@ describe('deployment configuration (ADR 0002)', () => {
     assert.match(builderStage, /\bnpm ci\b/);
     assert.match(builderStage, /\bnpm run build\b/);
     assert.match(builderStage, /\bnpm prune --omit=dev\b/);
+    assert.match(builderStage, /WORKDIR \/app\/frontend/);
+    assert.match(builderStage, /COPY frontend\/package\.json frontend\/package-lock\.json \.\//);
+    assert.match(builderStage, /COPY frontend\/ \.\//);
     assert.doesNotMatch(builderStage, /NODE_ENV=production/);
 
     assert.match(runtimeStage, /NODE_ENV=production/);
@@ -46,6 +49,10 @@ describe('deployment configuration (ADR 0002)', () => {
     assert.match(runtimeStage, /^COPY --from=builder \/app\/package\.json \.\/package\.json$/m);
     assert.match(runtimeStage, /^COPY --from=builder \/app\/node_modules \.\/node_modules$/m);
     assert.match(runtimeStage, /^COPY --from=builder \/app\/dist \.\/dist$/m);
+    assert.match(
+      runtimeStage,
+      /^COPY --from=builder \/app\/frontend\/dist \.\/frontend\/dist$/m,
+    );
     assert.doesNotMatch(runtimeStage, /COPY\s+(?:--from=builder\s+)?\/app\/(?:src|tests|data|\.env)\b/);
     assert.match(runtimeStage, /^USER 10001:10001$/m);
     assert.match(runtimeStage, /^EXPOSE 3000$/m);
@@ -70,6 +77,8 @@ describe('deployment configuration (ADR 0002)', () => {
       '.rig',
       'node_modules',
       'dist',
+      'frontend/node_modules',
+      'frontend/dist',
       'data',
       '.env',
       '.env.*',
