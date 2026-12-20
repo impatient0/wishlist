@@ -799,6 +799,7 @@ describe('saved views CRUD, evaluation, and public read', () => {
       selectionMode: 'dynamic',
     });
 
+    clock.advanceMs(1_000);
     const laterItem = await createItem({ name: 'Added Later', price: null, tags: [] });
 
     const manualPub = await app.inject({
