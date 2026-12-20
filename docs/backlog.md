@@ -7,28 +7,7 @@
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- **Slice 6 (Wave 5 — parallel with Slice 7, Gear 2): No-account visitor reservations & cross-browser recovery**
-  - **Core files:**
-    `src/server.ts`, `src/config.ts`, `src/lib/clock.ts`, `src/lib/errors.ts`, `src/lib/tokens.ts`, `src/modules/views/service.ts`, `src/modules/views/routes.ts`, `src/db/migrations/001_initial_schema.sql`, [ADR 0004](adr/0004-auth-privacy-and-reservations.md), [ADR 0006](adr/0006-api-contract.md).
-  - **Scope & acceptance criteria:**
-    - Implement `reservations` repository, service, and public routes:
-      `POST /api/public/views/:slug/items/:itemId/reserve`, `DELETE /api/public/views/:slug/items/:itemId/reserve`, `POST /api/public/visitor/recovery-code`, and rate-limited `POST /api/public/visitor/recover` (10 attempts / 15 min per IP).
-    - Enforce view-membership verification via `ViewsService` before mutating (`404` if item is not visible in `slug`), atomic `BEGIN IMMEDIATE` reservation lock across all views (`409 ALREADY_RESERVED` on conflict, idempotent `200` on same visitor), one-time Crockford `recoveryCode` return on first reservation, rotatable recovery hash, and multi-device `visitor_cookie_tokens` issuance on recovery.
-    - Wire reservation status projection into `GET /api/public/views/:slug` (`available` | `reserved_by_me` | `reserved_by_other`) and `hasVisitorSession`.
-    - Add end-to-end tests covering cross-view reservation visibility, concurrent/conflicting claims, unreserve authorization (`401`/`403`/`200`), recovery across two independent browser cookie jars keeping both synced, recovery rate limiting, owner spoiler non-disclosure, and admin delete guard (`409 ITEM_RESERVED` vs `?force=true`).
-  - **Verification:**
-    `npm run typecheck && npm test`
-
-- **Slice 7 (Wave 5 — parallel with Slice 6, Gear 2): In-process MCP server adapter (`/mcp`)**
-  - **Core files:**
-    `src/server.ts`, `src/config.ts`, `src/lib/errors.ts`, `src/modules/auth/service.ts`, `src/modules/fx/service.ts`, `src/modules/items/service.ts`, `src/modules/items/schemas.ts`, `src/modules/views/service.ts`, `src/modules/views/schemas.ts`, [ADR 0005](adr/0005-mcp-in-process-adapter.md), [ADR 0006](adr/0006-api-contract.md).
-  - **Scope & acceptance criteria:**
-    - Mount stateless Streamable HTTP `POST /mcp` (`GET`/`DELETE` -> `405`, `Allow: POST`) inside Fastify using `@modelcontextprotocol/server` and `@modelcontextprotocol/node` with per-request `McpServer` factory.
-    - Enforce static Bearer auth (`401` + `WWW-Authenticate: Bearer` on invalid/missing token; `503` when `API_TOKEN_HASH` unset) and `Host`/`Origin` DNS-rebinding validation (`403`) before JSON-RPC reaches the SDK.
-    - Register all 13 tools from [ADR 0005](adr/0005-mcp-in-process-adapter.md) reusing shared `inputSchema`/`outputSchema` (top-level `type: 'object'`), returning `{ isError: true }` on validation/domain errors (including `ITEM_RESERVED` on `delete_item` with zero `force` option) and never exposing reservation state.
-    - Add route-to-tool parity test verifying every non-excluded admin write route maps to an MCP tool or a named exclusion in [ADR 0005](adr/0005-mcp-in-process-adapter.md), plus full `app.inject()` JSON-RPC tests covering `tools/list`, read/write tools, `ITEM_RESERVED` rejection, and transport auth failures.
-  - **Verification:**
-    `npm run typecheck && npm test`
+- None currently queued (all Phase 1 backend & container/CI slices 1–8 have landed on `main`; next up is Phase 2 human UI design gate **Slice 9** under `Needs a decision` below).
 
 ## Ready, unblocked
 <!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
@@ -40,7 +19,7 @@
 
 - **Slice 10 (Phase 2, Gear 2): Public visitor wishlist SPA (`/v/:slug`)**
   - **Unblocking condition:**
-    Slice 6 merged on `main` AND Slice 9 visual mockups approved by the user per `.rig/rules/ui-change-gate.md`.
+    Slice 9 visual mockups approved by the user per `.rig/rules/ui-change-gate.md`.
   - **Scope & acceptance criteria:**
     - Implement `/v/:slug` public view page matching approved mockups:
       item cards with images/links/prices/tags, display-currency switcher, one-click reserve/unreserve, recovery code/link (`#recover=`) banner & modal, automatic `#recover=` redemption on load, and `noindex`/`no-referrer` SPA headers.
