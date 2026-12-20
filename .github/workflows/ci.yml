@@ -5,6 +5,17 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - 'docs/**'
+      - 'AGENTS.md'
+      - 'README.md'
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Already-published GHCR tag to deploy (latest or sha-<shortsha>)
+        required: true
+        type: string
+        default: 'latest'
 
 permissions:
   contents: read
@@ -12,6 +23,7 @@ permissions:
 jobs:
   test:
     name: Typecheck and test
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -34,6 +46,7 @@ jobs:
 
   frontend:
     name: Frontend audit, typecheck, test, lint, and build
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -67,7 +80,7 @@ jobs:
       - name: Build
         run: npm run build
 
-  # Builds and publishes linux/amd64 image to GHCR on pushes to main (ADR 0002).
+  # Builds and publishes linux/amd64 image to GHCR on pushes to main (ADR 0002, ADR 0008).
   build-and-push:
     name: Build and push Docker image
     needs: [test, frontend]
@@ -76,6 +89,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      image_tag: ${{ steps.sha_tag.outputs.image_tag }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -109,3 +124,87 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Extract published SHA tag
+        id: sha_tag
+        env:
+          META_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          tag="$(printf '%s\n' "$META_TAGS" | sed -n 's/^.*:\(sha-[0-9a-f]\{7,40\}\)$/\1/p' | head -n 1)"
+          if [[ ! "$tag" =~ ^sha-[0-9a-f]{7,40}$ ]]; then
+            echo "Failed to extract sha-<shortsha> tag from metadata output" >&2
+            exit 1
+          fi
+          echo "image_tag=$tag" >> "$GITHUB_OUTPUT"
+
+  # Deploys the validated GHCR image tag via forced-command OpenSSH (ADR 0008).
+  deploy:
+    name: Deploy to production
+    needs: [build-and-push]
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' && (
+        (github.event_name == 'push' && needs.build-and-push.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && needs.build-and-push.result == 'skipped')
+      )
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: Validate target image tag
+        id: target
+        env:
+          TARGET_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.image_tag || needs.build-and-push.outputs.image_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET_TAG" =~ ^(latest|sha-[0-9a-f]{7,40})$ ]]; then
+            echo "Invalid image tag: expected latest or sha-<hex> (7-40 chars)" >&2
+            exit 1
+          fi
+          echo "image_tag=$TARGET_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger remote deploy over SSH
+        env:
+          TARGET_TAG: ${{ steps.target.outputs.image_tag }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ ! "$TARGET_TAG" =~ ^(latest|sha-[0-9a-f]{7,40})$ ]]; then
+            echo "Invalid image tag: expected latest or sha-<hex> (7-40 chars)" >&2
+            exit 1
+          fi
+          : "${DEPLOY_HOST:?DEPLOY_HOST secret is required}"
+          : "${DEPLOY_USER:?DEPLOY_USER secret is required}"
+          : "${DEPLOY_SSH_KEY:?DEPLOY_SSH_KEY secret is required}"
+          : "${DEPLOY_KNOWN_HOSTS:?DEPLOY_KNOWN_HOSTS secret is required}"
+          port="${DEPLOY_PORT:-22}"
+          if [[ ! "$port" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
+            echo "Invalid DEPLOY_PORT: expected integer 1-65535" >&2
+            exit 1
+          fi
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/id_key"
+          chmod 600 "$ssh_dir/id_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          chmod 644 "$ssh_dir/known_hosts"
+          ssh \
+            -i "$ssh_dir/id_key" \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o ConnectTimeout=15 \
+            -p "$port" \
+            -- "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "$TARGET_TAG"
