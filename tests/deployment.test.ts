@@ -216,12 +216,16 @@ describe('deployment configuration (ADR 0002)', () => {
     assert.match(publishSection, /\^sha-\[0-9a-f\]\{7,40\}\$/);
 
     assert.match(deploySection, /^\s*needs:\s*\[build-and-push\]$/m);
+    assert.match(deploySection, /!cancelled\(\)\s*&&/);
     assert.match(deploySection, /github\.ref == 'refs\/heads\/main'/);
     assert.match(
       deploySection,
       /github\.event_name == 'push' && needs\.build-and-push\.result == 'success'/,
     );
-    assert.match(deploySection, /github\.event_name == 'workflow_dispatch'/);
+    assert.match(
+      deploySection,
+      /github\.event_name == 'workflow_dispatch' && needs\.build-and-push\.result == 'skipped'/,
+    );
     assert.match(deploySection, /^\s*environment:\s*production$/m);
     assert.match(
       deploySection,

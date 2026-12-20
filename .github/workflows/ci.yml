@@ -143,9 +143,10 @@ jobs:
     name: Deploy to production
     needs: [build-and-push]
     if: >-
+      !cancelled() &&
       github.ref == 'refs/heads/main' && (
         (github.event_name == 'push' && needs.build-and-push.result == 'success') ||
-        github.event_name == 'workflow_dispatch'
+        (github.event_name == 'workflow_dispatch' && needs.build-and-push.result == 'skipped')
       )
     runs-on: ubuntu-latest
     environment: production
