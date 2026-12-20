@@ -255,6 +255,7 @@ export function AdminPage({
         if (controller.signal.aborted) {
           return;
         }
+        setLedgerItems([]);
         setLedgerLoading(false);
         if (isUnauthorizedError(err)) {
           handleUnauthorized();
@@ -625,18 +626,16 @@ export function AdminPage({
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => {
-              void refreshCatalogAndViews();
+              if (currencies === null) {
+                void loadBootstrapData();
+              } else {
+                void refreshCatalogAndViews();
+              }
             }}
           >
             {dict.retry}
           </button>
         </div>
-      ) : null}
-
-      {ledgerError && sectionTab === 'items' ? (
-        <p className="t-verm text-[14px] pt-3" role="alert">
-          {ledgerError}
-        </p>
       ) : null}
 
       {sectionTab === 'items' ? (
@@ -645,10 +644,12 @@ export function AdminPage({
           items={ledgerItems}
           allTags={allTags}
           loading={ledgerLoading}
+          error={ledgerError}
           statusTab={statusTab}
           selectedTag={selectedTag}
           searchQuery={searchInput}
           pendingItemIds={pendingItemIds}
+          onRetry={() => setLedgerRefreshSeq((seq) => seq + 1)}
           onStatusTabChange={(tab) => {
             setStatusTab(tab);
             setSelectedTag(ALL_TAG);

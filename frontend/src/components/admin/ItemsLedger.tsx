@@ -16,10 +16,12 @@ interface ItemsLedgerProps {
   items: readonly AdminItemDto[];
   allTags: readonly string[];
   loading: boolean;
+  error: string | null;
   statusTab: LedgerStatusTab;
   selectedTag: string;
   searchQuery: string;
   pendingItemIds: ReadonlySet<string>;
+  onRetry: () => void;
   onStatusTabChange: (tab: LedgerStatusTab) => void;
   onTagChange: (tag: string) => void;
   onSearchChange: (query: string) => void;
@@ -35,10 +37,12 @@ export function ItemsLedger({
   items,
   allTags,
   loading,
+  error,
   statusTab,
   selectedTag,
   searchQuery,
   pendingItemIds,
+  onRetry,
   onStatusTabChange,
   onTagChange,
   onSearchChange,
@@ -118,7 +122,17 @@ export function ItemsLedger({
         <div className="h-3" />
       )}
 
-      {loading && items.length === 0 ? (
+      {error !== null ? (
+        <div
+          className="ledger-shell py-10 px-6 pl-[72px] flex flex-wrap items-center justify-between gap-3"
+          role="alert"
+        >
+          <p className="t-verm text-[14px]">{error}</p>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>
+            {dict.retry}
+          </button>
+        </div>
+      ) : loading && items.length === 0 ? (
         <p className="italic t-ink2 py-10 text-center">{dict.loading}</p>
       ) : items.length === 0 ? (
         <div className="ledger-shell py-12 px-6 pl-[72px]">
