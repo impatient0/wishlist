@@ -83,9 +83,129 @@ export interface Dictionary {
   readonly openShop: (host: string) => string;
   readonly langToggleLabel: string;
   readonly modeToggleLabel: string;
-  readonly adminPlaceholderHead: string;
-  readonly adminPlaceholderBody: string;
   readonly adminLedger: string;
+  readonly adminTitle: string;
+  readonly adminCheckingSession: string;
+  readonly adminLoginHead: string;
+  readonly adminLoginSub: string;
+  readonly adminPasswordLabel: string;
+  readonly adminPasswordPlaceholder: string;
+  readonly adminSignIn: string;
+  readonly adminSigningIn: string;
+  readonly adminSignOut: string;
+  readonly adminSessionExpired: string;
+  readonly adminAuthInvalid: string;
+  readonly adminAuthRequired: string;
+  readonly adminAuthRateLimited: string;
+  readonly adminTabItems: string;
+  readonly adminTabViews: string;
+  readonly adminSummary: (items: number, views: number) => string;
+  readonly adminViewsCount: (n: number) => string;
+  readonly adminStatusActive: string;
+  readonly adminStatusArchived: string;
+  readonly adminStatusAll: string;
+  readonly adminSearchPlaceholder: string;
+  readonly adminSearchLabel: string;
+  readonly adminNewItem: string;
+  readonly adminEditItem: string;
+  readonly adminNewView: string;
+  readonly adminEditView: string;
+  readonly adminArchivedBadge: string;
+  readonly adminArchive: string;
+  readonly adminRestore: string;
+  readonly adminEdit: string;
+  readonly adminDelete: string;
+  readonly adminSave: string;
+  readonly adminSaving: string;
+  readonly adminCancel: string;
+  readonly adminBackToViews: string;
+  readonly adminEmptyItems: string;
+  readonly adminEmptyArchived: string;
+  readonly adminEmptyViews: string;
+  readonly adminFxLabel: string;
+  readonly adminFxEmpty: string;
+  readonly adminFxMeta: (when: string, provider: string, count: number) => string;
+  readonly adminFxMetaNoProvider: (when: string, count: number) => string;
+  readonly adminFxRefresh: string;
+  readonly adminFxRefreshing: string;
+  readonly adminFxRefreshedToast: (count: number) => string;
+  readonly adminFxUnavailable: string;
+  readonly adminItemNameLabel: string;
+  readonly adminItemDescLabel: string;
+  readonly adminItemLinkLabel: string;
+  readonly adminItemPriceLabel: string;
+  readonly adminItemCurrencyLabel: string;
+  readonly adminItemTagsLabel: string;
+  readonly adminItemTagsHint: string;
+  readonly adminImageSectionLabel: string;
+  readonly adminImageTabUpload: string;
+  readonly adminImageTabUrl: string;
+  readonly adminImageDropHint: string;
+  readonly adminImageDropSub: string;
+  readonly adminImagePickFile: string;
+  readonly adminImageUrlLabel: string;
+  readonly adminImageRemove: string;
+  readonly adminImageTooLarge: string;
+  readonly adminImageUnsupported: string;
+  readonly adminImageUploadFailedAfterSave: string;
+  readonly adminItemSavedToast: string;
+  readonly adminItemCreatedToast: string;
+  readonly adminItemArchivedToast: string;
+  readonly adminItemRestoredToast: string;
+  readonly adminItemDeletedToast: string;
+  readonly adminErrRequired: string;
+  readonly adminErrTooLong: string;
+  readonly adminErrInvalidUrl: string;
+  readonly adminErrInvalidPrice: string;
+  readonly adminErrInvalidCurrency: string;
+  readonly adminErrTooManyTags: string;
+  readonly adminErrInvalidTag: string;
+  readonly adminErrMinGreaterThanMax: string;
+  readonly adminGuardKicker: string;
+  readonly adminGuardHead: string;
+  readonly adminGuardBody: (name: string) => string;
+  readonly adminGuardArchive: string;
+  readonly adminGuardForceDelete: string;
+  readonly adminViewModeDynamic: string;
+  readonly adminViewModeManual: string;
+  readonly adminViewNameLabel: string;
+  readonly adminViewDescLabel: string;
+  readonly adminViewModeLabel: string;
+  readonly adminViewModeDynamicHint: string;
+  readonly adminViewModeManualHint: string;
+  readonly adminViewCurrencyLabel: string;
+  readonly adminViewMinPriceLabel: string;
+  readonly adminViewMaxPriceLabel: string;
+  readonly adminViewTagsLabel: string;
+  readonly adminViewTagsHint: string;
+  readonly adminViewOverridesLabel: string;
+  readonly adminViewOverridesFilter: string;
+  readonly adminViewPin: string;
+  readonly adminViewPinned: string;
+  readonly adminViewExclude: string;
+  readonly adminViewExcluded: string;
+  readonly adminViewOverridesEmpty: string;
+  readonly adminViewShareLabel: string;
+  readonly adminViewPreviewHead: string;
+  readonly adminViewPreviewSaved: string;
+  readonly adminViewPreviewDraft: string;
+  readonly adminViewPreviewEmpty: string;
+  readonly adminViewPreviewMissingFx: (codes: string) => string;
+  readonly adminViewSavedToast: string;
+  readonly adminViewCreatedToast: string;
+  readonly adminViewDeletedToast: string;
+  readonly adminViewNoFilters: string;
+  readonly adminViewPinnedCount: (n: number) => string;
+  readonly adminViewExcludedCount: (n: number) => string;
+  readonly adminViewDeleteHead: string;
+  readonly adminViewDeleteBody: (name: string) => string;
+  readonly adminViewDeleteConfirm: string;
+  readonly adminColNo: string;
+  readonly adminColItem: string;
+  readonly adminColPrice: string;
+  readonly adminColUpdated: string;
+  readonly adminColActions: string;
+  readonly adminSignedOutToast: string;
 }
 
 const RU: Dictionary = {
@@ -160,9 +280,139 @@ const RU: Dictionary = {
   openShop: (host) => `Открыть ${host} в новой вкладке`,
   langToggleLabel: 'Переключить язык: русский или английский',
   modeToggleLabel: 'Переключить тему: светлая или тёмная',
-  adminPlaceholderHead: 'Вишлист',
-  adminPlaceholderBody: 'Раздел владельца находится в разработке и появится в следующем обновлении.',
   adminLedger: 'Конторская книга',
+  adminTitle: 'Вишлист',
+  adminCheckingSession: 'Проверяем вход…',
+  adminLoginHead: 'Вход владельца',
+  adminLoginSub: 'Конторская книга редактируется только владельцем.',
+  adminPasswordLabel: 'Пароль владельца',
+  adminPasswordPlaceholder: 'Введите пароль',
+  adminSignIn: 'Войти',
+  adminSigningIn: 'Входим…',
+  adminSignOut: 'Выйти',
+  adminSessionExpired: '☞ Сеанс истёк — войдите снова.',
+  adminAuthInvalid: '☞ Неверный пароль.',
+  adminAuthRequired: '☞ Введите пароль.',
+  adminAuthRateLimited: '☞ Слишком много попыток входа. Подождите немного и попробуйте снова.',
+  adminTabItems: 'Подарки',
+  adminTabViews: 'Подборки',
+  adminSummary: (items, views) =>
+    `${items}\u00A0${pluralRu(items, 'позиция', 'позиции', 'позиций')} · ${views}\u00A0${pluralRu(views, 'подборка', 'подборки', 'подборок')}`,
+  adminViewsCount: (n) => `${n}\u00A0${pluralRu(n, 'подборка', 'подборки', 'подборок')}`,
+  adminStatusActive: 'Активные',
+  adminStatusArchived: 'Архив',
+  adminStatusAll: 'Все',
+  adminSearchPlaceholder: 'Поиск по названию или описанию…',
+  adminSearchLabel: 'Поиск подарков',
+  adminNewItem: '+ Новый подарок',
+  adminEditItem: 'Редактировать подарок',
+  adminNewView: '+ Новая подборка',
+  adminEditView: 'Настройка подборки',
+  adminArchivedBadge: 'Архив',
+  adminArchive: 'В архив',
+  adminRestore: 'Вернуть',
+  adminEdit: 'Править',
+  adminDelete: 'Удалить',
+  adminSave: 'Сохранить',
+  adminSaving: 'Сохраняем…',
+  adminCancel: 'Отмена',
+  adminBackToViews: '← К подборкам',
+  adminEmptyItems: 'Подарков по текущему фильтру пока нет.',
+  adminEmptyArchived: 'Архив пуст.',
+  adminEmptyViews: 'Подборок пока нет — создайте первую, чтобы получить ссылку для друзей.',
+  adminFxLabel: 'Курсы валют',
+  adminFxEmpty: 'Курсы ещё не загружены',
+  adminFxMeta: (when, provider, count) =>
+    `Обновлено ${when} · ${provider} · ${count}\u00A0${pluralRu(count, 'валюта', 'валюты', 'валют')}`,
+  adminFxMetaNoProvider: (when, count) =>
+    `Обновлено ${when} · ${count}\u00A0${pluralRu(count, 'валюта', 'валюты', 'валют')}`,
+  adminFxRefresh: 'Обновить курсы',
+  adminFxRefreshing: 'Обновляем…',
+  adminFxRefreshedToast: (count) =>
+    `КУРСЫ ОБНОВЛЕНЫ · ${count}\u00A0${pluralRu(count, 'ВАЛЮТА', 'ВАЛЮТЫ', 'ВАЛЮТ')}`,
+  adminFxUnavailable: '☞ Не удалось обновить курсы валют. Прежние значения сохранены.',
+  adminItemNameLabel: 'Название',
+  adminItemDescLabel: 'Описание',
+  adminItemLinkLabel: 'Ссылка на магазин',
+  adminItemPriceLabel: 'Цена',
+  adminItemCurrencyLabel: 'Валюта',
+  adminItemTagsLabel: 'Теги',
+  adminItemTagsHint: 'Через запятую или пробел, например: книги, дом, tech (до 20).',
+  adminImageSectionLabel: 'Фотография',
+  adminImageTabUpload: 'Загрузить / вставить',
+  adminImageTabUrl: 'По ссылке',
+  adminImageDropHint: 'Перетащите файл сюда, выберите с диска или вставьте из буфера (Ctrl+V / ⌘V)',
+  adminImageDropSub: 'JPEG, PNG, WebP или GIF · до 5\u00A0МБ',
+  adminImagePickFile: 'Выбрать файл',
+  adminImageUrlLabel: 'URL изображения (http:// или https://)',
+  adminImageRemove: 'Убрать фото',
+  adminImageTooLarge: '☞ Файл больше 5\u00A0МБ.',
+  adminImageUnsupported: '☞ Поддерживаются только JPEG, PNG, WebP и GIF.',
+  adminImageUploadFailedAfterSave:
+    '☞ Подарок сохранён, но фото не загрузилось. Попробуйте другой файл.',
+  adminItemSavedToast: 'ИЗМЕНЕНИЯ СОХРАНЕНЫ',
+  adminItemCreatedToast: 'ПОДАРОК ДОБАВЛЕН',
+  adminItemArchivedToast: 'ПЕРЕНЕСЕНО В АРХИВ',
+  adminItemRestoredToast: 'ВОЗВРАЩЕНО ИЗ АРХИВА',
+  adminItemDeletedToast: 'ПОДАРОК УДАЛЁН',
+  adminErrRequired: '☞ Обязательное поле.',
+  adminErrTooLong: '☞ Слишком длинное значение.',
+  adminErrInvalidUrl: '☞ Укажите корректный адрес http:// или https://.',
+  adminErrInvalidPrice: '☞ Введите неотрицательное число.',
+  adminErrInvalidCurrency: '☞ Нужен трёхбуквенный код ISO (например, RUB).',
+  adminErrTooManyTags: '☞ Не больше 20 тегов.',
+  adminErrInvalidTag: '☞ Тег: 1–40 букв, цифр, «_» или «-».',
+  adminErrMinGreaterThanMax: '☞ Нижняя граница не может превышать верхнюю.',
+  adminGuardKicker: 'Внимание',
+  adminGuardHead: 'Нельзя удалить подарок',
+  adminGuardBody: (name) =>
+    `Кто-то уже отметил «${name}» в одной из подборок. Чтобы не нарушить сюрприз и не сломать чужую бронь, лучше убрать позицию в архив.`,
+  adminGuardArchive: 'В архив',
+  adminGuardForceDelete: 'Удалить всё равно',
+  adminViewModeDynamic: 'Динамическая',
+  adminViewModeManual: 'Ручная',
+  adminViewNameLabel: 'Название подборки',
+  adminViewDescLabel: 'Описание (показывается под заголовком)',
+  adminViewModeLabel: 'Режим отбора',
+  adminViewModeDynamicHint:
+    'Подтягивает новые подходящие активные подарки автоматически (теги объединяются через «ИЛИ»).',
+  adminViewModeManualHint:
+    'Показывает только явно отмеченные ниже активные подарки. Новые позиции сюда сами не попадают.',
+  adminViewCurrencyLabel: 'Валюта бюджета',
+  adminViewMinPriceLabel: 'Цена от',
+  adminViewMaxPriceLabel: 'Цена до',
+  adminViewTagsLabel: 'Теги фильтра (ИЛИ)',
+  adminViewTagsHint: 'Оставьте пустым, чтобы учитывать все теги.',
+  adminViewOverridesLabel: 'Ручные исключения и закрепления',
+  adminViewOverridesFilter: 'Найти подарок в списке…',
+  adminViewPin: 'Закрепить',
+  adminViewPinned: 'Закреплён',
+  adminViewExclude: 'Исключить',
+  adminViewExcluded: 'Исключён',
+  adminViewOverridesEmpty: 'Активных подарков пока нет.',
+  adminViewShareLabel: 'Ссылка для друзей',
+  adminViewPreviewHead: 'Предпросмотр',
+  adminViewPreviewSaved: 'Сохранено на сервере',
+  adminViewPreviewDraft: 'Черновик · не сохранено',
+  adminViewPreviewEmpty: 'По текущим правилам активных подарков не нашлось.',
+  adminViewPreviewMissingFx: (codes) =>
+    `☞ Нет курсов для пересчёта: ${codes}. Проверьте обновление курсов.`,
+  adminViewSavedToast: 'ПОДБОРКА СОХРАНЕНА',
+  adminViewCreatedToast: 'ПОДБОРКА СОЗДАНА',
+  adminViewDeletedToast: 'ПОДБОРКА УДАЛЕНА',
+  adminViewNoFilters: 'Весь активный список',
+  adminViewPinnedCount: (n) => `+${n}\u00A0закр.`,
+  adminViewExcludedCount: (n) => `−${n}\u00A0искл.`,
+  adminViewDeleteHead: 'Удалить подборку?',
+  adminViewDeleteBody: (name) =>
+    `Ссылка на подборку «${name}» перестанет открываться. Сами подарки останутся в общем списке.`,
+  adminViewDeleteConfirm: 'Удалить подборку',
+  adminColNo: '№',
+  adminColItem: 'Подарок',
+  adminColPrice: 'Цена',
+  adminColUpdated: 'Обновлён',
+  adminColActions: 'Действия',
+  adminSignedOutToast: 'ВЫ ВЫШЛИ ИЗ СИСТЕМЫ',
 };
 
 const EN: Dictionary = {
@@ -236,9 +486,139 @@ const EN: Dictionary = {
   openShop: (host) => `Open ${host} in a new tab`,
   langToggleLabel: 'Switch language: Russian or English',
   modeToggleLabel: 'Switch colour mode: light or dark',
-  adminPlaceholderHead: 'Wishlist',
-  adminPlaceholderBody: 'The owner admin area is not available yet and arrives in the next update.',
   adminLedger: 'Ledger',
+  adminTitle: 'Wishlist',
+  adminCheckingSession: 'Checking session…',
+  adminLoginHead: 'Owner sign in',
+  adminLoginSub: 'This ledger is private and editable by the owner only.',
+  adminPasswordLabel: 'Owner password',
+  adminPasswordPlaceholder: 'Enter password',
+  adminSignIn: 'Sign in',
+  adminSigningIn: 'Signing in…',
+  adminSignOut: 'Sign out',
+  adminSessionExpired: '☞ Session expired — please sign in again.',
+  adminAuthInvalid: '☞ Incorrect password.',
+  adminAuthRequired: '☞ Enter your password.',
+  adminAuthRateLimited: '☞ Too many sign-in attempts. Please wait a moment and try again.',
+  adminTabItems: 'Gifts',
+  adminTabViews: 'Views',
+  adminSummary: (items, views) =>
+    `${items}\u00A0${items === 1 ? 'item' : 'items'} · ${views}\u00A0${views === 1 ? 'view' : 'views'}`,
+  adminViewsCount: (n) => `${n}\u00A0${n === 1 ? 'view' : 'views'}`,
+  adminStatusActive: 'Active',
+  adminStatusArchived: 'Archived',
+  adminStatusAll: 'All',
+  adminSearchPlaceholder: 'Search by name or description…',
+  adminSearchLabel: 'Search gifts',
+  adminNewItem: '+ New gift',
+  adminEditItem: 'Edit gift',
+  adminNewView: '+ New view',
+  adminEditView: 'Edit view',
+  adminArchivedBadge: 'Archived',
+  adminArchive: 'Archive',
+  adminRestore: 'Restore',
+  adminEdit: 'Edit',
+  adminDelete: 'Delete',
+  adminSave: 'Save',
+  adminSaving: 'Saving…',
+  adminCancel: 'Cancel',
+  adminBackToViews: '← Back to views',
+  adminEmptyItems: 'No gifts match the current filter.',
+  adminEmptyArchived: 'Archive is empty.',
+  adminEmptyViews: 'No views yet — create one to get a shareable link.',
+  adminFxLabel: 'Exchange rates',
+  adminFxEmpty: 'Rates not fetched yet',
+  adminFxMeta: (when, provider, count) =>
+    `Updated ${when} · ${provider} · ${count}\u00A0${count === 1 ? 'currency' : 'currencies'}`,
+  adminFxMetaNoProvider: (when, count) =>
+    `Updated ${when} · ${count}\u00A0${count === 1 ? 'currency' : 'currencies'}`,
+  adminFxRefresh: 'Refresh rates',
+  adminFxRefreshing: 'Refreshing…',
+  adminFxRefreshedToast: (count) =>
+    `RATES UPDATED · ${count}\u00A0${count === 1 ? 'CURRENCY' : 'CURRENCIES'}`,
+  adminFxUnavailable: '☞ Could not refresh exchange rates. Existing cached rates remain in use.',
+  adminItemNameLabel: 'Name',
+  adminItemDescLabel: 'Description',
+  adminItemLinkLabel: 'Store link',
+  adminItemPriceLabel: 'Price',
+  adminItemCurrencyLabel: 'Currency',
+  adminItemTagsLabel: 'Tags',
+  adminItemTagsHint: 'Comma or space separated, e.g. books, desk, tech (up to 20).',
+  adminImageSectionLabel: 'Photo',
+  adminImageTabUpload: 'Upload / Paste',
+  adminImageTabUrl: 'URL',
+  adminImageDropHint: 'Drop an image here, pick a file, or paste from clipboard (Ctrl+V / ⌘V)',
+  adminImageDropSub: 'JPEG, PNG, WebP, or GIF · up to 5\u00A0MiB',
+  adminImagePickFile: 'Choose file',
+  adminImageUrlLabel: 'Image URL (http:// or https://)',
+  adminImageRemove: 'Remove image',
+  adminImageTooLarge: '☞ File exceeds 5\u00A0MiB.',
+  adminImageUnsupported: '☞ Only JPEG, PNG, WebP, and GIF images are supported.',
+  adminImageUploadFailedAfterSave:
+    '☞ Gift saved, but image upload failed. Please try another file.',
+  adminItemSavedToast: 'CHANGES SAVED',
+  adminItemCreatedToast: 'GIFT ADDED',
+  adminItemArchivedToast: 'MOVED TO ARCHIVE',
+  adminItemRestoredToast: 'RESTORED FROM ARCHIVE',
+  adminItemDeletedToast: 'GIFT DELETED',
+  adminErrRequired: '☞ Required field.',
+  adminErrTooLong: '☞ Value is too long.',
+  adminErrInvalidUrl: '☞ Enter a valid http:// or https:// URL.',
+  adminErrInvalidPrice: '☞ Enter a non-negative number.',
+  adminErrInvalidCurrency: '☞ Enter a 3-letter ISO currency code (e.g. RUB).',
+  adminErrTooManyTags: '☞ Maximum 20 tags allowed.',
+  adminErrInvalidTag: '☞ Tag: 1–40 letters, digits, “_”, or “-”.',
+  adminErrMinGreaterThanMax: '☞ Minimum price cannot exceed maximum price.',
+  adminGuardKicker: 'Warning',
+  adminGuardHead: 'Gift cannot be deleted yet',
+  adminGuardBody: (name) =>
+    `Someone has reserved “${name}” in a shared view. Archive it instead to keep the surprise intact and avoid breaking their pick.`,
+  adminGuardArchive: 'Archive',
+  adminGuardForceDelete: 'Delete anyway',
+  adminViewModeDynamic: 'Dynamic',
+  adminViewModeManual: 'Manual',
+  adminViewNameLabel: 'View name',
+  adminViewDescLabel: 'Description (shown beneath title)',
+  adminViewModeLabel: 'Selection mode',
+  adminViewModeDynamicHint:
+    'Automatically includes new matching active gifts (tags use OR matching).',
+  adminViewModeManualHint:
+    'Shows only the active gifts explicitly pinned below. New gifts are never added automatically.',
+  adminViewCurrencyLabel: 'Budget currency',
+  adminViewMinPriceLabel: 'Min price',
+  adminViewMaxPriceLabel: 'Max price',
+  adminViewTagsLabel: 'Filter tags (OR)',
+  adminViewTagsHint: 'Leave empty to match all tags.',
+  adminViewOverridesLabel: 'Manual pins & exclusions',
+  adminViewOverridesFilter: 'Filter active gifts…',
+  adminViewPin: 'Pin',
+  adminViewPinned: 'Pinned',
+  adminViewExclude: 'Exclude',
+  adminViewExcluded: 'Excluded',
+  adminViewOverridesEmpty: 'No active gifts available yet.',
+  adminViewShareLabel: 'Share link',
+  adminViewPreviewHead: 'Preview',
+  adminViewPreviewSaved: 'Saved preview',
+  adminViewPreviewDraft: 'Draft · unsaved',
+  adminViewPreviewEmpty: 'No active gifts match the current rules.',
+  adminViewPreviewMissingFx: (codes) =>
+    `☞ Missing FX rates for conversion: ${codes}. Try refreshing rates.`,
+  adminViewSavedToast: 'VIEW SAVED',
+  adminViewCreatedToast: 'VIEW CREATED',
+  adminViewDeletedToast: 'VIEW DELETED',
+  adminViewNoFilters: 'All active gifts',
+  adminViewPinnedCount: (n) => `+${n}\u00A0pinned`,
+  adminViewExcludedCount: (n) => `−${n}\u00A0excl.`,
+  adminViewDeleteHead: 'Delete this view?',
+  adminViewDeleteBody: (name) =>
+    `The share link for “${name}” will stop working. The gifts themselves remain in your ledger.`,
+  adminViewDeleteConfirm: 'Delete view',
+  adminColNo: '№',
+  adminColItem: 'Gift',
+  adminColPrice: 'Price',
+  adminColUpdated: 'Updated',
+  adminColActions: 'Actions',
+  adminSignedOutToast: 'SIGNED OUT',
 };
 
 export const DICTIONARIES: Record<Locale, Dictionary> = {

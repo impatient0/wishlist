@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   extractSafeShopLink,
   formatBudgetBounds,
+  formatDateTime,
   formatItemNumber,
   formatLongDate,
   formatMoney,
+  formatShortDate,
   quote,
 } from './format';
 
@@ -60,5 +62,14 @@ describe('formatting helpers', () => {
     expect(
       formatBudgetBounds({ minPrice: 1000, maxPrice: null, filterCurrency: null }, 'en'),
     ).toBe('Budget · from 1,000');
+  });
+
+  it('formats short dates and timestamps safely with fallback for invalid strings', () => {
+    expect(formatShortDate('2026-12-20T12:00:00.000Z', 'ru')).toBe('20.12.2026');
+    expect(formatShortDate('2026-12-20T12:00:00.000Z', 'en')).toBe('20/12/2026');
+    expect(formatShortDate('not-a-date', 'en')).toBe('not-a-date');
+
+    expect(formatDateTime('2026-12-20T12:30:00.000Z', 'ru')).toMatch(/20\.12\.2026/);
+    expect(formatDateTime('bad', 'ru')).toBe('bad');
   });
 });

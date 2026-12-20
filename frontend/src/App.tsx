@@ -15,7 +15,7 @@ import {
   type Locale,
 } from './lib/prefs';
 import { parseRoute } from './lib/routing';
-import { AdminPlaceholderPage } from './pages/AdminPlaceholderPage';
+import { AdminPage } from './pages/AdminPage';
 import { PublicViewPage } from './pages/PublicViewPage';
 import { RootPage } from './pages/RootPage';
 
@@ -102,11 +102,12 @@ export function App({ initialRecoveryCode: bootRecoveryCode }: AppProps) {
         );
       case 'admin':
         return (
-          <AdminPlaceholderPage
+          <AdminPage
             locale={locale}
             mode={mode}
             onToggleLocale={toggleLocale}
             onToggleMode={toggleMode}
+            onToast={showToast}
           />
         );
       case 'notFound': {
