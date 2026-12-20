@@ -1,9 +1,16 @@
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import type Database from 'better-sqlite3';
-import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import Fastify, {
+  type FastifyError,
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+} from 'fastify';
 import type { AppConfig } from './config.js';
 import { systemClock, type Clock } from './lib/clock.js';
 import { AppError, RateLimitedError } from './lib/errors.js';
@@ -41,8 +48,12 @@ export interface ServerOptions {
   clock?: Clock;
   // Defaults to global fetch in production; injected in tests for zero live network calls (ADR 0002).
   fxFetch?: FxFetch;
+  // Defaults to ../frontend/dist relative to dist/server.js in production; tests may override with a temp fixture (ADR 0007).
+  frontendDistDir?: string;
   logger?: boolean;
 }
+
+const DEFAULT_FRONTEND_DIST_DIR = fileURLToPath(new URL('../frontend/dist', import.meta.url));
 
 function isValidationError(error: FastifyError): boolean {
   return (
@@ -53,10 +64,16 @@ function isValidationError(error: FastifyError): boolean {
   );
 }
 
-function isPublicViewPath(rawUrl: string): boolean {
+function requiresPrivacyHeaders(rawUrl: string): boolean {
   const queryIndex = rawUrl.indexOf('?');
   const pathname = queryIndex === -1 ? rawUrl : rawUrl.slice(0, queryIndex);
-  return pathname === '/api/public/views' || pathname.startsWith('/api/public/views/');
+  return (
+    pathname === '/' ||
+    pathname === '/v' ||
+    pathname.startsWith('/v/') ||
+    pathname === '/api/public/views' ||
+    pathname.startsWith('/api/public/views/')
+  );
 }
 
 export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
@@ -136,9 +153,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   });
   app.decorate('reservationsService', reservationsService);
 
-  // ADR 0004 & ADR 0006: enforce anti-index and no-referrer headers on every /api/public/views/* response, including errors and 404s.
+  // ADR 0004, ADR 0006 & ADR 0007: enforce anti-index and no-referrer headers on /, /v/*, and /api/public/views/*, including errors and 404s.
   app.addHook('onSend', async (request, reply, payload) => {
-    if (isPublicViewPath(request.url)) {
+    if (requiresPrivacyHeaders(request.url)) {
       reply.header('X-Robots-Tag', 'noindex, nofollow');
       reply.header('Referrer-Policy', 'no-referrer');
     }
@@ -205,17 +222,42 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     });
   });
 
+  const frontendDistDir = options.frontendDistDir ?? DEFAULT_FRONTEND_DIST_DIR;
+  const indexHtmlPath = path.resolve(frontendDistDir, 'index.html');
+  const assetsDirPrefix = `${path.resolve(frontendDistDir, 'assets')}${path.sep}`;
+
+  // ADR 0007: serve built SPA shell and hashed Vite assets from frontend/dist; unknown non-SPA paths hit the JSON 404 handler.
+  await app.register(fastifyStatic, {
+    root: frontendDistDir,
+    wildcard: false,
+    index: false,
+    cacheControl: false,
+    globIgnore: ['index.html'],
+    setHeaders: (reply, filePath) => {
+      const resolved = path.resolve(filePath);
+      if (resolved === indexHtmlPath) {
+        reply.header('Cache-Control', 'no-cache');
+      } else if (resolved.startsWith(assetsDirPrefix)) {
+        reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    },
+  });
+
   // ADR 0006: unauthenticated liveness endpoint.
   app.get('/health', async () => {
     return { ok: true };
   });
 
-  // ADR 0004: root / must never disclose wishlist items, views, or slugs.
-  app.get('/', async (_request, reply) => {
-    reply.header('X-Robots-Tag', 'noindex, nofollow');
-    reply.header('Referrer-Policy', 'no-referrer');
-    return { service: 'wishlist' };
-  });
+  const sendSpaShell = (_request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-cache');
+    return reply.sendFile('index.html');
+  };
+
+  // ADR 0004 & ADR 0007: root /, /v/:slug, and /admin* return the non-disclosing static SPA shell.
+  app.get('/', sendSpaShell);
+  app.get('/v/:slug', sendSpaShell);
+  app.get('/admin', sendSpaShell);
+  app.get('/admin/*', sendSpaShell);
 
   await app.register(registerAuthRoutes, {
     config,

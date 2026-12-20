@@ -1,4 +1,4 @@
-# Multi-stage production build governed by ADR 0002.
+# Multi-stage production build governed by ADRs 0002 & 0007.
 FROM node:24-bookworm-slim AS builder
 
 WORKDIR /app
@@ -9,6 +9,14 @@ RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
+
+WORKDIR /app/frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
 
 FROM node:24-bookworm-slim AS runtime
 
@@ -28,6 +36,7 @@ RUN groupadd --system --gid 10001 app \
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/frontend/dist ./frontend/dist
 
 USER 10001:10001
 

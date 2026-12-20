@@ -1,0 +1,28 @@
+/* DESIGN.md §2: canonical light/dark colour tokens. No raw hex values are permitted outside this file. */
+html[data-mode='light'] {
+  --paper: #F4F0E6;
+  --paper-sunk: #EAE4D6;
+  --ink: #111111;
+  --ink-2: #3A3631;
+  --vermilion: #B8321C;
+  --rule-faint: color-mix(in srgb, var(--ink) 18%, transparent);
+  --speck-opacity: 0.06;
+  --backdrop: color-mix(in srgb, #111111 45%, transparent);
+}
+
+html[data-mode='dark'] {
+  --paper: #12110F;
+  --paper-sunk: #1E1C18;
+  --ink: #F1ECE0;
+  --ink-2: #C9C2B4;
+  --vermilion: #FF5A3C;
+  --rule-faint: color-mix(in srgb, var(--ink) 22%, transparent);
+  --speck-opacity: 0.03;
+  --backdrop: color-mix(in srgb, #12110F 72%, transparent);
+}
+
+:root {
+  --f-display: 'Playfair Display', Didot, Georgia, serif;
+  --f-body: 'PT Serif', Georgia, serif;
+  --f-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+}
