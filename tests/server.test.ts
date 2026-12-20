@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import { loadConfig } from '../src/config.js';
 import { openDatabase } from '../src/db/database.js';
@@ -12,18 +15,33 @@ import {
 import { buildServer } from '../src/server.js';
 
 const fixedClock = () => new Date('2026-12-20T12:00:00.000Z');
+const STUB_INDEX_HTML =
+  '<!doctype html><html lang="ru"><head><title>Wishlist</title></head><body><div id="root"></div></body></html>';
+const STUB_ASSET_JS = 'console.log("wishlist");';
 
-async function createTestServer() {
+function createFrontendFixture(): { dir: string; cleanup: () => void } {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wishlist-frontend-'));
+  mkdirSync(path.join(dir, 'assets'), { recursive: true });
+  writeFileSync(path.join(dir, 'index.html'), STUB_INDEX_HTML, 'utf8');
+  writeFileSync(path.join(dir, 'assets', 'index-abc123.js'), STUB_ASSET_JS, 'utf8');
+  return {
+    dir,
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+async function createTestServer(frontendDistDir?: string) {
   const config = loadConfig({ NODE_ENV: 'test', DB_PATH: ':memory:' });
   const db = openDatabase(config.dbPath);
   runMigrations(db, { clock: fixedClock });
-  const app = await buildServer({ config, db, clock: fixedClock });
+  const app = await buildServer({ config, db, clock: fixedClock, frontendDistDir });
   return { app, db };
 }
 
 describe('server shell and error handling', () => {
-  it('serves GET /health and non-disclosing GET /', async () => {
-    const { app, db } = await createTestServer();
+  it('serves GET /health and SPA shell routes with privacy and cache headers', async () => {
+    const fixture = createFrontendFixture();
+    const { app, db } = await createTestServer(fixture.dir);
     try {
       const health = await app.inject({ method: 'GET', url: '/health' });
       assert.equal(health.statusCode, 200);
@@ -31,21 +49,63 @@ describe('server shell and error handling', () => {
 
       const root = await app.inject({ method: 'GET', url: '/' });
       assert.equal(root.statusCode, 200);
+      assert.match(String(root.headers['content-type']), /^text\/html\b/);
+      assert.equal(root.headers['cache-control'], 'no-cache');
       assert.equal(root.headers['x-robots-tag'], 'noindex, nofollow');
       assert.equal(root.headers['referrer-policy'], 'no-referrer');
-      assert.deepEqual(root.json(), { service: 'wishlist' });
+      assert.equal(root.body, STUB_INDEX_HTML);
+
+      const publicView = await app.inject({ method: 'GET', url: '/v/k8xP2mQ9vL4nR7wT1yZ3aB' });
+      assert.equal(publicView.statusCode, 200);
+      assert.match(String(publicView.headers['content-type']), /^text\/html\b/);
+      assert.equal(publicView.headers['cache-control'], 'no-cache');
+      assert.equal(publicView.headers['x-robots-tag'], 'noindex, nofollow');
+      assert.equal(publicView.headers['referrer-policy'], 'no-referrer');
+      assert.equal(publicView.body, STUB_INDEX_HTML);
+
+      const adminRoot = await app.inject({ method: 'GET', url: '/admin' });
+      assert.equal(adminRoot.statusCode, 200);
+      assert.match(String(adminRoot.headers['content-type']), /^text\/html\b/);
+      assert.equal(adminRoot.headers['cache-control'], 'no-cache');
+      assert.equal(adminRoot.body, STUB_INDEX_HTML);
+
+      const adminNested = await app.inject({ method: 'GET', url: '/admin/views/123' });
+      assert.equal(adminNested.statusCode, 200);
+      assert.match(String(adminNested.headers['content-type']), /^text\/html\b/);
+      assert.equal(adminNested.headers['cache-control'], 'no-cache');
+      assert.equal(adminNested.body, STUB_INDEX_HTML);
+
+      const asset = await app.inject({ method: 'GET', url: '/assets/index-abc123.js' });
+      assert.equal(asset.statusCode, 200);
+      assert.equal(asset.headers['cache-control'], 'public, max-age=31536000, immutable');
+      assert.equal(asset.body, STUB_ASSET_JS);
     } finally {
       await app.close();
       db.close();
+      fixture.cleanup();
     }
   });
 
-  it('returns uniform NOT_FOUND envelope for unknown routes', async () => {
-    const { app, db } = await createTestServer();
+  it('returns uniform NOT_FOUND envelope for unknown routes and preserves privacy headers on /v/* 404s', async () => {
+    const fixture = createFrontendFixture();
+    const { app, db } = await createTestServer(fixture.dir);
     try {
-      const res = await app.inject({ method: 'GET', url: '/api/nonexistent' });
-      assert.equal(res.statusCode, 404);
-      assert.deepEqual(res.json(), {
+      for (const url of ['/api/nonexistent', '/unknown-page', '/assets/missing.js']) {
+        const res = await app.inject({ method: 'GET', url });
+        assert.equal(res.statusCode, 404, `expected 404 for ${url}`);
+        assert.deepEqual(res.json(), {
+          error: {
+            code: 'NOT_FOUND',
+            message: 'Route not found',
+          },
+        });
+      }
+
+      const nestedView = await app.inject({ method: 'GET', url: '/v/slug/extra' });
+      assert.equal(nestedView.statusCode, 404);
+      assert.equal(nestedView.headers['x-robots-tag'], 'noindex, nofollow');
+      assert.equal(nestedView.headers['referrer-policy'], 'no-referrer');
+      assert.deepEqual(nestedView.json(), {
         error: {
           code: 'NOT_FOUND',
           message: 'Route not found',
@@ -54,6 +114,7 @@ describe('server shell and error handling', () => {
     } finally {
       await app.close();
       db.close();
+      fixture.cleanup();
     }
   });
 
