@@ -635,16 +635,20 @@ export function ViewBuilder({
             <div className="preview-list">
               {previewItems.map((item, idx) => (
                 <div key={item.id} className="preview-row">
-                  <span className="t-mono text-[12px] t-ink2 text-center">
+                  <span className="preview-num t-mono text-[12px] t-ink2">
                     {formatItemNumber(idx + 1)}
                   </span>
-                  <AdminThumbnail
-                    imageUrl={item.image?.url ?? null}
-                    alt={item.name}
-                    catalogNumber={idx + 1}
-                  />
-                  <div className="min-w-0">
-                    <div className="t-display text-[20px] truncate">{item.name}</div>
+                  <div className="preview-thumb">
+                    <AdminThumbnail
+                      imageUrl={item.image?.url ?? null}
+                      alt={item.name}
+                      catalogNumber={idx + 1}
+                    />
+                  </div>
+                  <div className="preview-body">
+                    <div className="t-display text-[20px] leading-snug break-words">
+                      {item.name}
+                    </div>
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-0.5">
                       {item.price === null ? (
                         <span className="t-label t-ink2">{dict.anyBudget}</span>

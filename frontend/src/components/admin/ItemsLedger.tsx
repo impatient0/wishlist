@@ -171,7 +171,7 @@ export function ItemsLedger({
                   {formatItemNumber(num)}
                 </div>
 
-                <div role="cell">
+                <div className="ledger-thumb-cell" role="cell">
                   <AdminThumbnail
                     imageUrl={item.image?.url ?? null}
                     alt={item.name}

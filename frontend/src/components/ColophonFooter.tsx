@@ -28,7 +28,7 @@ export function ColophonFooter({ locale, showApprox, leftText }: ColophonFooterP
   const dict = getDictionary(locale);
   const year = new Date().getFullYear();
   return (
-    <footer className="mt-10">
+    <footer className="colophon">
       <div className="oxford" />
       <div className="flex flex-wrap justify-between gap-2 pt-3 t-label t-ink2">
         <span>{leftText ?? dict.colophon}</span>
