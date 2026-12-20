@@ -11,26 +11,12 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- **Add frontend verification gate to CI and triage `frontend/` npm audit advisories**
-  - **Core files:**
-    `.github/workflows/ci.yml`, `frontend/package.json`, `frontend/package-lock.json`.
-  - **Scope & acceptance criteria:**
-    - Extend `.github/workflows/ci.yml` so PRs and pushes run the frontend gate (`cd frontend && npm ci && npm run typecheck && npm test && npm run lint:design && npm run build`) alongside the backend gate.
-    - Triage and resolve the 3 `npm audit` advisories (1 moderate, 2 critical) reported in `frontend/package-lock.json` without introducing breaking toolchain changes.
-  - **Verification:**
-    `cd frontend && npm audit && npm run typecheck && npm test && npm run lint:design && npm run build` and `npm run typecheck && npm test`.
+- None currently queued.
 
 ## Ready, unblocked
 <!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
 
-- **Frontend polish: recovery modal Oxford rule and minor dead-code cleanup**
-  - **Core files:**
-    `frontend/src/components/RecoveryModal.tsx`, `frontend/src/lib/api.ts`, `frontend/src/lib/i18n.ts`.
-  - **Scope & acceptance criteria:**
-    - Add the double Oxford rule directly beneath the recovery modal title per [DESIGN.md](DESIGN.md#510-modals--toasts).
-    - Remove or wire the unused `signal` parameter on `fetchPublicView` in `frontend/src/lib/api.ts` and the unused `recDone` key in `frontend/src/lib/i18n.ts`.
-  - **Verification:**
-    `cd frontend && npm run typecheck && npm test && npm run lint:design && npm run build`.
+- None currently queued.
 
 ## Gated on an in-flight milestone
 <!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
