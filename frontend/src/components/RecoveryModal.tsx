@@ -99,8 +99,9 @@ export function RecoveryModal({
             ✕
           </button>
         </div>
+        <div className="oxford mt-3 mb-4" />
 
-        <div className="tabs tabs-sm mt-4 mb-5" role="tablist">
+        <div className="tabs tabs-sm mb-5" role="tablist">
           <button
             type="button"
             role="tab"
