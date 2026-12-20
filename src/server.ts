@@ -1,4 +1,6 @@
+import path from 'node:path';
 import cookie from '@fastify/cookie';
+import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import type Database from 'better-sqlite3';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
@@ -17,6 +19,10 @@ import {
 import { FxRepository } from './modules/fx/repository.js';
 import { registerFxRoutes } from './modules/fx/routes.js';
 import { FxService } from './modules/fx/service.js';
+import { MAX_IMAGE_BYTES } from './modules/items/images.js';
+import { ItemsRepository } from './modules/items/repository.js';
+import { registerItemRoutes } from './modules/items/routes.js';
+import { ItemsService } from './modules/items/service.js';
 
 export interface ServerOptions {
   config: AppConfig;
@@ -47,6 +53,15 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   await app.register(cookie);
 
+  // Enforce 5 MiB single-file limit for local item image uploads (ADR 0003 & ADR 0006).
+  await app.register(multipart, {
+    throwFileSizeLimit: true,
+    limits: {
+      fileSize: MAX_IMAGE_BYTES,
+      files: 1,
+    },
+  });
+
   // Per-route rate limiting only so unrelated routes stay unrestricted (ADR 0004).
   await app.register(rateLimit, {
     global: false,
@@ -75,6 +90,15 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   });
   app.decorate('fxService', fxService);
 
+  const uploadsDir = path.join(config.dataDir, 'uploads');
+  const itemsRepository = new ItemsRepository(options.db);
+  const itemsService = new ItemsService({
+    repository: itemsRepository,
+    clock,
+    uploadsDir,
+  });
+  app.decorate('itemsService', itemsService);
+
   // Uniform error envelope across all HTTP error paths (ADR 0002).
   app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error instanceof AppError) {
@@ -99,7 +123,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       });
     }
 
-    if (error.statusCode === 413) {
+    if (error.code === 'FST_REQ_FILE_TOO_LARGE' || error.statusCode === 413) {
       return reply.status(413).send({
         error: {
           code: 'PAYLOAD_TOO_LARGE',
@@ -154,6 +178,11 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   await app.register(registerFxRoutes, {
     fxService,
+  });
+
+  await app.register(registerItemRoutes, {
+    itemsService,
+    uploadsDir,
   });
 
   return app;
