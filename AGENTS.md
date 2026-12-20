@@ -143,6 +143,7 @@ Every Markdown file in a rigged repository follows two mechanical invariants enf
 - [`docs/adr/0005-mcp-in-process-adapter.md`](docs/adr/0005-mcp-in-process-adapter.md) — ADR 0005: In-Process MCP Server Adapter with Static Bearer Auth — Stateless Streamable HTTP /mcp endpoint inside Fastify using the official TypeScript SDK v2, static Bearer auth, and shared JSON Schemas.
 - [`docs/adr/0006-api-contract.md`](docs/adr/0006-api-contract.md) — ADR 0006: HTTP REST API Contract — Complete HTTP route table, wire DTO shapes, status codes, and security headers authorizing backend API contracts for Gear 2 slices.
 - [`docs/adr/0007-frontend-packaging.md`](docs/adr/0007-frontend-packaging.md) — ADR 0007: Frontend Packaging, Serving, and Client Conventions — Frontend packaging — Vite + React + TypeScript + Tailwind in a frontend/ package, self-hosted fonts, RU/EN and light/dark, served as static SPA assets by Fastify.
+- [`docs/adr/0008-automated-ssh-deployment.md`](docs/adr/0008-automated-ssh-deployment.md) — ADR 0008: Automated SSH Deployment and Rollback Pipeline — Automated SSH deployment from GitHub Actions using a production Environment, forced-command SSH restriction, immutable SHA tags, pre-deploy SQLite backups, and healthcheck rollback.
 <!-- AGENT-RIG:DOCS:END -->
 
 # Project Context
