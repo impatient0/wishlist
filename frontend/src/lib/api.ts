@@ -60,6 +60,138 @@ export interface RecoverVisitorResponse {
   reservedCount: number;
 }
 
+export type AuthMethod = 'cookie' | 'bearer' | null;
+
+export interface AdminSessionResponse {
+  authenticated: boolean;
+  authMethod: AuthMethod;
+}
+
+export interface AdminLoginResponse {
+  authenticated: true;
+}
+
+export interface AdminLogoutResponse {
+  authenticated: false;
+}
+
+// AdminItem wire DTO — NEVER includes reservation status or visitor data (ADR 0004).
+export interface AdminItemDto {
+  id: string;
+  name: string;
+  description: string;
+  link: string | null;
+  price: MoneyDto | null;
+  tags: string[];
+  image: ItemImageDto | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ListAdminItemsParams {
+  includeArchived?: boolean;
+  tag?: string;
+  search?: string;
+}
+
+export interface CreateItemInput {
+  name: string;
+  description?: string;
+  link?: string | null;
+  price?: MoneyDto | null;
+  tags?: string[];
+  imageUrl?: string | null;
+}
+
+export interface UpdateItemInput {
+  name?: string;
+  description?: string;
+  link?: string | null;
+  price?: MoneyDto | null;
+  tags?: string[];
+  imageUrl?: string | null;
+}
+
+export interface AdminItemsResponse {
+  items: AdminItemDto[];
+}
+
+export interface AdminItemResponse {
+  item: AdminItemDto;
+}
+
+export interface DeleteEntityResponse {
+  deleted: true;
+  id: string;
+}
+
+export type ViewSelectionMode = 'dynamic' | 'manual';
+
+export interface ViewConfigDto {
+  id: string;
+  slug: string;
+  shareUrl: string;
+  name: string;
+  description: string;
+  selectionMode: ViewSelectionMode;
+  filterCurrency: string | null;
+  minPrice: number | null;
+  maxPrice: number | null;
+  filterTags: string[];
+  includedItemIds: string[];
+  excludedItemIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateViewInput {
+  name: string;
+  description?: string;
+  selectionMode: ViewSelectionMode;
+  filterCurrency?: string | null;
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  filterTags?: string[];
+  includedItemIds?: string[];
+  excludedItemIds?: string[];
+}
+
+export type UpdateViewInput = Partial<CreateViewInput>;
+
+export interface AdminViewsResponse {
+  views: ViewConfigDto[];
+}
+
+export interface AdminViewResponse {
+  view: ViewConfigDto;
+}
+
+// Preview items omit reservation status and visitor data (ADR 0004).
+export interface PreviewItemDto extends AdminItemDto {
+  convertedPrice: MoneyDto | null;
+}
+
+export interface ViewPreviewResponse {
+  view: ViewConfigDto;
+  items: PreviewItemDto[];
+  fxUpdatedAt: string | null;
+}
+
+export interface AdminCurrenciesResponse {
+  base: 'USD';
+  provider: string | null;
+  updatedAt: string | null;
+  currencies: string[];
+  rates: Record<string, number>;
+}
+
+export interface RefreshCurrenciesResponse {
+  provider: string;
+  updatedAt: string;
+  count: number;
+}
+
 interface ErrorEnvelope {
   error?: {
     code?: string;
@@ -144,5 +276,145 @@ export function recoverVisitorSession(recoveryCode: string): Promise<RecoverVisi
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ recoveryCode }),
+  });
+}
+
+function jsonRequest(method: 'POST' | 'PATCH', body: unknown): RequestInit {
+  return {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  };
+}
+
+export function fetchAdminSession(signal?: AbortSignal): Promise<AdminSessionResponse> {
+  return requestJson<AdminSessionResponse>('/api/admin/session', { method: 'GET', signal });
+}
+
+export function loginAdmin(password: string): Promise<AdminLoginResponse> {
+  return requestJson<AdminLoginResponse>('/api/admin/session', jsonRequest('POST', { password }));
+}
+
+export function logoutAdmin(): Promise<AdminLogoutResponse> {
+  return requestJson<AdminLogoutResponse>('/api/admin/session', { method: 'DELETE' });
+}
+
+export function fetchAdminItems(
+  params: ListAdminItemsParams = {},
+  signal?: AbortSignal,
+): Promise<AdminItemsResponse> {
+  const qs = new URLSearchParams();
+  if (params.includeArchived !== undefined) {
+    qs.set('includeArchived', params.includeArchived ? 'true' : 'false');
+  }
+  if (params.tag !== undefined && params.tag.trim().length > 0) {
+    qs.set('tag', params.tag.trim());
+  }
+  if (params.search !== undefined && params.search.trim().length > 0) {
+    qs.set('search', params.search.trim());
+  }
+  const suffix = qs.toString();
+  return requestJson<AdminItemsResponse>(`/api/admin/items${suffix ? `?${suffix}` : ''}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+export function createAdminItem(input: CreateItemInput): Promise<AdminItemResponse> {
+  return requestJson<AdminItemResponse>('/api/admin/items', jsonRequest('POST', input));
+}
+
+export function updateAdminItem(id: string, input: UpdateItemInput): Promise<AdminItemResponse> {
+  return requestJson<AdminItemResponse>(
+    `/api/admin/items/${encodeURIComponent(id)}`,
+    jsonRequest('PATCH', input),
+  );
+}
+
+export function archiveAdminItem(id: string): Promise<AdminItemResponse> {
+  return requestJson<AdminItemResponse>(`/api/admin/items/${encodeURIComponent(id)}/archive`, {
+    method: 'POST',
+  });
+}
+
+export function restoreAdminItem(id: string): Promise<AdminItemResponse> {
+  return requestJson<AdminItemResponse>(`/api/admin/items/${encodeURIComponent(id)}/restore`, {
+    method: 'POST',
+  });
+}
+
+export function deleteAdminItem(id: string, force = false): Promise<DeleteEntityResponse> {
+  const query = force ? '?force=true' : '';
+  return requestJson<DeleteEntityResponse>(
+    `/api/admin/items/${encodeURIComponent(id)}${query}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function uploadAdminItemImage(
+  id: string,
+  file: Blob,
+  filename?: string,
+): Promise<AdminItemResponse> {
+  const formData = new FormData();
+  if (filename) {
+    formData.append('file', file, filename);
+  } else {
+    formData.append('file', file);
+  }
+  return requestJson<AdminItemResponse>(`/api/admin/items/${encodeURIComponent(id)}/image`, {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export function deleteAdminItemImage(id: string): Promise<AdminItemResponse> {
+  return requestJson<AdminItemResponse>(`/api/admin/items/${encodeURIComponent(id)}/image`, {
+    method: 'DELETE',
+  });
+}
+
+export function fetchAdminViews(signal?: AbortSignal): Promise<AdminViewsResponse> {
+  return requestJson<AdminViewsResponse>('/api/admin/views', { method: 'GET', signal });
+}
+
+export function createAdminView(input: CreateViewInput): Promise<AdminViewResponse> {
+  return requestJson<AdminViewResponse>('/api/admin/views', jsonRequest('POST', input));
+}
+
+export function updateAdminView(id: string, input: UpdateViewInput): Promise<AdminViewResponse> {
+  return requestJson<AdminViewResponse>(
+    `/api/admin/views/${encodeURIComponent(id)}`,
+    jsonRequest('PATCH', input),
+  );
+}
+
+export function deleteAdminView(id: string): Promise<DeleteEntityResponse> {
+  return requestJson<DeleteEntityResponse>(`/api/admin/views/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function fetchAdminViewPreview(
+  id: string,
+  currency?: string | null,
+  signal?: AbortSignal,
+): Promise<ViewPreviewResponse> {
+  const query = currency ? `?currency=${encodeURIComponent(currency)}` : '';
+  return requestJson<ViewPreviewResponse>(
+    `/api/admin/views/${encodeURIComponent(id)}/preview${query}`,
+    { method: 'GET', signal },
+  );
+}
+
+export function fetchAdminCurrencies(signal?: AbortSignal): Promise<AdminCurrenciesResponse> {
+  return requestJson<AdminCurrenciesResponse>('/api/admin/currencies', { method: 'GET', signal });
+}
+
+export function refreshAdminCurrencies(): Promise<RefreshCurrenciesResponse> {
+  return requestJson<RefreshCurrenciesResponse>('/api/admin/currencies/refresh', {
+    method: 'POST',
   });
 }
