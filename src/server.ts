@@ -23,6 +23,7 @@ import { MAX_IMAGE_BYTES } from './modules/items/images.js';
 import { ItemsRepository } from './modules/items/repository.js';
 import { registerItemRoutes } from './modules/items/routes.js';
 import { ItemsService } from './modules/items/service.js';
+import { registerMcpRoutes } from './modules/mcp/routes.js';
 import { ViewsRepository } from './modules/views/repository.js';
 import { registerViewRoutes } from './modules/views/routes.js';
 import { ViewsService, type ReservationStatusResolver } from './modules/views/service.js';
@@ -224,6 +225,14 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   await app.register(registerViewRoutes, {
     viewsService,
+  });
+
+  await app.register(registerMcpRoutes, {
+    config,
+    authService,
+    itemsService,
+    viewsService,
+    fxService,
   });
 
   return app;
