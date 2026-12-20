@@ -1,0 +1,192 @@
+<!-- AGENT-RIG:START -->
+<!-- Managed by `rig init` / `rig update`. Do not edit between AGENT-RIG:START and AGENT-RIG:END. -->
+# Universal Agentic Engineering Rules (`agent-rig`)
+
+## Epistemic Hygiene & Investigation First
+
+Never speculate about code, configuration, or behavior you have not opened and read.
+During direct interactive pairing, state the root cause and cite the exact file and line that proves it before proposing or executing a fix.
+When preparing tasks for autonomous delegation, ground requirements against live core files and existing ADRs until zero open product, UX, or architectural decisions remain before writing a task brief.
+If a requirement has genuine ambiguity that changes data structures, governed contracts ([`rules/contract-change-gate.md`](rules/contract-change-gate.md)), runtime schemas, or user-visible behavior, stop and ask a brief, direct question before writing code.
+When implementing a non-obvious domain invariant or ADR decision in code, add a concise comment next to the code citing the governing doc or ADR during implementation.
+Do not gold-plate, add speculative abstractions, or refactor code your change does not require.
+Code your change *does* require is in scope:
+callers of signatures you changed, and tests or fixtures that construct changed types.
+Update them directly;
+never add compatibility shims (overloads, telescoping or defaulted constructors, optional parameters, or adapters) for in-repo callers.
+A default, overload, or optional dependency is legitimate only if production uses that default or absent branch as its real behavior (with an inline comment citing the conditional registration when a collaborator can be omitted in production), or if it is required by a governed external boundary or runtime framework;
+tests may override production defaults, but production must never be the only caller supplying what tests leave defaulted.
+Test convenience lives in test fixtures and builders, never in test-only production constructors, branches, or fallback re-implementations.
+
+---
+
+## Session-Per-Worktree Isolation
+
+By default, parallel agent sessions never share a working tree:
+
+1. **Root checkout stays attached to `main` as a merge-only trunk for code** and code files are never edited directly.
+   Documentation, backlog, and project context files (`docs/`, `README.md`, `AGENTS.md`) may be edited and committed directly on `main`, guarded by automated doc linters in `.rig/hooks/pre-commit`.
+   `hooks/guard-main-checkout-edits.mjs` blocks direct code edits and edits to the demarcated agent-rig block in `AGENTS.md`, and `.rig/hooks/pre-commit` (along with `.rig/hooks/pre-merge-commit`) ensures only Cold-Verifier-stamped merge commits, verified doc-only commits, or `.rig/` / vendored harness asset updates land on `main`.
+   Standard operations (`git pull`, `git status`) work natively in the root checkout.
+2. **Work happens in a linked git worktree** on a `<type>/<slug>` branch (`feature/<slug>`, `fix/<slug>`, `docs/<slug>`, `chore/<slug>`):
+   - When dispatching subagents, spawn each Worker in an isolated worktree using the harness's native worktree-isolation option (or create a worktree under `.worktrees/<slug>`).
+   - When working directly in a session, enter a linked worktree via the harness's native worktree tool or `git worktree add .worktrees/<slug> -b <type>/<slug>` before editing any file.
+   - If the repository has a `node_modules` directory at the root, symlink it into the worktree (`ln -s ../../node_modules node_modules`) unless the branch modifies dependencies.
+     `hooks/guard-symlinked-node-modules.mjs` blocks `npm`/`pnpm`/`yarn`/`bun` installs against a symlinked `node_modules`.
+3. **Merging to `main` happens only when requested by the user**:
+   - **Local single-developer workflow:**
+     Merges verified worktree branches in the attached root checkout via [`skills/merge-to-main/SKILL.md`](skills/merge-to-main/SKILL.md).
+   - **Multi-developer / team Pull Request workflow:**
+     Still develops and verifies every slice inside an isolated linked worktree (`<type>/<slug>`) and runs the Cold Verifier ([`agents/verifier.md`](agents/verifier.md)).
+     When authorized by the user, push the worktree branch to the remote to open a Pull Request verified by CI (`rig-verify.yml`, seeded from templates/ci/rig-verify.yml) before merging into `main`.
+     After merge, the root checkout runs `git pull` and removes the linked worktree.
+
+---
+
+## Two-Gear Execution Model & `Executor != Verifier`
+
+Work is structured into two explicit, user-selected operational gears while preserving `Executor != Verifier` and session-per-worktree isolation across both gears:
+
+1. **Gear 1 — Interactive Pairing (Default Mode):**
+   The main session operates as a hands-on **Player-Coach** in the `architect` tier.
+   It reads code deeply alongside the user, co-designs domain contracts, algorithms, and interfaces, edits files directly inside a linked git worktree, and commits with `Unmandated-call:` trailers.
+   Before declaring a slice complete or merging to `main`, it must spawn a fresh **Verifier** subagent governed by [`agents/verifier.md`](agents/verifier.md) with command execution enabled to run the verification gate live in the worktree without editing files.
+2. **Gear 2 — Autonomous Dispatch ([`skills/dispatch/SKILL.md`](skills/dispatch/SKILL.md)):**
+   Invoked explicitly when the user requests `/dispatch`, "sweep the backlog", or runs a multi-slice implementation plan.
+   The main session operates as a **Tech Lead Orchestrator**:
+   it grounds candidate items only until the `Open Decisions = 0` boundary, partitions tasks into **Bucket 1 (Dispatch Now)** and **Bucket 2 (Ask User First)**, dispatches isolated **Worker** subagents governed by [`agents/worker.md`](agents/worker.md) in linked worktrees, and audits each completed Worker branch with a fresh **Verifier** subagent.
+   The Tech Lead must stop investigating as soon as high-level ambiguity is cleared rather than pre-solving local implementation details or writing code in Task Briefs, must verify a clean `main` working tree before spawning subagents, must dispatch independent slices concurrently while sequencing slices that have functional dependencies or anticipated structural/code-motion conflicts, and updates the backlog (`docs/`) directly on `main` after a wave is merged rather than delegating backlog edits to Workers.
+
+### Verification Hygiene & Delta Scoping
+
+1. **Skip redundant re-verification on byte-for-byte identical stamped trees:**
+   Never re-run test suites on a tree that is byte-for-byte identical to a commit already stamped by a Cold Verifier (for example, a zero-delta [`skills/merge-to-main/SKILL.md`](skills/merge-to-main/SKILL.md) merge where `main` is already an ancestor of the stamped branch tip).
+   This never exempts the Cold Verifier from running live verification on unstamped Executor changes (`Executor != Verifier`).
+2. **Verify only the delta since the last verified commit & proactively maintain scoped gates:**
+   Scope Cold Verifier audits and test runs to `<verify-base>..HEAD`, where `<verify-base>` is the most recent Cold-Verifier-stamped ancestor (at worst `main` / the last verified merge, at best the previous stamped commit on the branch).
+   When initializing a multi-stack repository or introducing a new independent subsystem (such as adding a `frontend/` alongside a backend or a separate workspace package), proactively define and maintain path-scoped verification gates alongside the full gate in `AGENTS.md` (mapping each subsystem path to its targeted test/build command and stating which shared contracts, build roots, or cross-cutting config files require the full gate) so Workers and Verifiers run only the gates covering touched subsystems.
+3. **Never ingest raw test output into the main `architect` session:**
+   When the main `architect` session needs to run a test suite (such as Gear 1 local checks or a true 3-way `merge-to-main`), either delegate the run to a subagent (`verifier` / `utility`) or redirect stdout/stderr to a scratch log file and read only the exit status plus a bounded failure tail on non-zero exit.
+   This restriction applies strictly to the main `architect` session and does **not** apply to isolated `worker` or `verifier` subagents, which must run verification commands directly in their worktree and inspect failure output directly on non-zero exit.
+
+### Human-Gated Boundaries (UI & Domain Contracts)
+
+Autonomous subagents may not mutate visual layouts or system contracts without prior human authorization:
+- **UI & Interaction Boundary:**
+  Governed by [`rules/ui-change-gate.md`](rules/ui-change-gate.md).
+- **Domain & Schema Contract Boundary:**
+  Governed by [`rules/contract-change-gate.md`](rules/contract-change-gate.md).
+
+### Execution Tiers & Subagent Model Selection
+
+Work is structured across four canonical execution tiers whose active model and effort bindings are configured per harness via `rig profile` (and hydrated into your harness's active skills and subagent definitions):
+- **`architect`**: Main session / Tech Lead, interactive milestone and backlog grounding ([`skills/ground/SKILL.md`](skills/ground/SKILL.md)), fresh-session handoff ([`skills/handoff/SKILL.md`](skills/handoff/SKILL.md)), triage, backlog management, doc auditing ([`skills/doc-audit/SKILL.md`](skills/doc-audit/SKILL.md)), code auditing ([`skills/code-audit/SKILL.md`](skills/code-audit/SKILL.md)), repo onboarding ([`skills/rig-onboard/SKILL.md`](skills/rig-onboard/SKILL.md)), session wrap-up ([`skills/wrap-up/SKILL.md`](skills/wrap-up/SKILL.md)), ADR authoring, and handling Worker stop triggers.
+- **`worker`**: Isolated implementation subagents running in linked worktrees governed by [`agents/worker.md`](agents/worker.md).
+- **`verifier`**: Cold audit subagent governed by [`agents/verifier.md`](agents/verifier.md).
+- **`utility`**: Fast mechanical procedures ([`skills/merge-to-main/SKILL.md`](skills/merge-to-main/SKILL.md), [`skills/rig-update/SKILL.md`](skills/rig-update/SKILL.md), [`skills/secure-credential-handoff/SKILL.md`](skills/secure-credential-handoff/SKILL.md)) and targeted read-only research subagents.
+  Whenever launching a subagent, explicitly pass the tier's resolved subagent model selector from the hydrated subagent definition or skill instructions (or query `rig model resolve <role>`) rather than defaulting to `inherit`.
+
+---
+
+## CLI Entry Points (`rig`)
+
+Agents can discover and run core `rig` CLI commands directly across sessions and worktrees:
+- `rig status [<target-dir>]` — inspect repository rig configuration, active hooks, and installed skills.
+- `rig check-docs [<target-dir>] [--fix]` — verify internal Markdown link resolution, heading anchors, and doc reachability (pass `--fix` to refresh managed documentation index blocks).
+- `rig reflow-docs [<target-dir>] [--check]` — enforce or verify one-sentence-per-line Markdown formatting.
+- `rig attach [<target-dir>]` — configure `core.hooksPath .rig/hooks`, attach `main` in the root checkout, and register a cloned repository without creating scaffolding worktrees.
+- `rig verify-stamp [<target-dir>]` — record a Cold Verifier pass stamp (`<git-common-dir>/rig/verified/<head-sha>.json`, with automatic fallback to `${XDG_CACHE_HOME:-~/.cache}/agent-rig/verified/` when `.git` is mounted read-only) on a clean non-`main` branch before merging.
+- `rig allow remote <host> [--ttl <duration> | --permanent]` — temporarily allowlist a remote host in `<git-common-dir>/rig/allowed-remotes.json` (default `24h`, shared across worktrees; use `--list`, `--revoke <host>`, or `--clear` to inspect or revoke, or annotate exact `Host` stanzas in `~/.ssh/config` with `# agent-rig: allow` as a permanent manual fallback).
+- `rig update [--all] [--repo <target-dir>]` — refresh global harness plugins, check initialized repositories for pending updates, or selectively update clean repositories ([`skills/rig-update/SKILL.md`](skills/rig-update/SKILL.md)).
+- `rig eject [<target-dir>]` — cleanly remove `.rig/` and unset `core.hooksPath` while preserving `AGENTS.md` and `docs/`.
+
+---
+
+## Commit Discipline & Attribution Trailers
+
+- Use Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `docs: ...`, `test: ...`, `chore: ...`).
+- Keep commits atomic: one logical slice per commit, with tests passing before commit.
+- On delegated or autonomous slices, record `Unmandated-call: <choice> — <rationale> (<file>:<line>)` (or `Unmandated-call: none`) on every commit per the canonical trailer rules, positive/negative examples, and Stop Trigger #2 boundary in [`agents/worker.md`](agents/worker.md).
+
+---
+
+## Documentation Graph Rules
+
+Every Markdown file in a rigged repository follows two mechanical invariants enforced by `scripts/check-doc-links.mjs` and `scripts/reflow-docs.mjs` plus one authority hierarchy:
+
+1. **One sentence per line:**
+   Do not hard-wrap mid-sentence or put multiple sentences on one line.
+2. **Resolved, reachable link graph:**
+   - Every relative link and `#fragment` heading anchor must resolve.
+   - Cross-references to repo docs must use standard Markdown links, never wiki-style brackets, wildcard globs, or bare backticked doc paths.
+   - Every file under `docs/` must be reachable from `AGENTS.md`, `CLAUDE.md`, a `SKILL.md` file under `skills/`, or a rule file under `rules/`.
+   - Every backticked repo path (`src/...`, `scripts/...`, `bin/...`, `hooks/...`, `skills/...`, `agents/...`) must exist on disk or be struck through (`~~\`scripts/removed.mjs\`~~`) when documenting a deletion.
+3. **Truth & authority hierarchy (`docs/` >> code >> `README.md`):**
+   - Normative intent flows from `docs/` (with ADRs under `docs/adr/` as the primary authority for architectural decisions, contracts, schemas, invariants, and rejected alternatives) >> live code (truth for current runtime behavior) >> `README.md` (human overview).
+   - `AGENTS.md` `# Project Context` owns operational facts (build/test commands, environment caveats, concise guardrails) and links *inward* to `docs/`;
+     `README.md`, slice-level backlog docs, and any optional directional `roadmap.md` under `docs/` likewise link *inward* to `docs/adr/`, and an ADR must never depend on `README.md`, the backlog, or a roadmap for normative details.
+   - Keep `docs/` work-tracking lifecycles separate:
+     an optional `roadmap.md` under `docs/` holds directional multi-milestone epics (edited directly on `main` by humans or interactive planning sessions, never dispatched directly), while the repository backlog holds concrete slice-level work items ready for execution or blocked on one concrete condition or decision (use [`skills/ground/SKILL.md`](skills/ground/SKILL.md) to turn a milestone into grounded slices).
+   - When live code and `docs/` disagree, treat it as explicit drift to resolve (fix the code or update/supersede the doc) rather than treating `README.md` as normative or letting `AGENTS.md` outgrow `docs/adr/`.
+<!-- AGENT-RIG:END -->
+
+<!-- AGENT-RIG:DOCS:START -->
+<!-- Managed by `rig update` / `rig check-docs`. Do not edit between AGENT-RIG:DOCS:START and AGENT-RIG:DOCS:END. -->
+## Documentation Index
+
+- [`docs/backlog.md`](docs/backlog.md) — Backlog
+- [`docs/adr/0001-record-architecture-decisions.md`](docs/adr/0001-record-architecture-decisions.md) — ADR 0001: Record Architecture Decisions
+- [`docs/adr/0002-stack-and-module-architecture.md`](docs/adr/0002-stack-and-module-architecture.md) — ADR 0002: Stack, SQLite Storage, and Modular Monolith Architecture — TypeScript on Node 24 with Fastify 5, better-sqlite3, raw SQL migrations, single-container Docker deployment, and modular routes -> service -> repository boundaries.
+- [`docs/adr/0003-domain-schema-and-view-evaluation.md`](docs/adr/0003-domain-schema-and-view-evaluation.md) — ADR 0003: Domain Schema, Multi-Currency Conversion, and View Evaluation — SQLite schema for items, tags, images, unguessable views, dynamic plus manual overrides, and cached multi-currency FX conversion.
+- [`docs/adr/0004-auth-privacy-and-reservations.md`](docs/adr/0004-auth-privacy-and-reservations.md) — ADR 0004: Authentication, Privacy, Spoiler Protection, and No-Account Reservations — Single-owner cookie and Bearer auth, unguessable privacy-hardened views, owner spoiler protection with reserved-item delete guard, and no-account reservations with recovery codes.
+- [`docs/adr/0005-mcp-in-process-adapter.md`](docs/adr/0005-mcp-in-process-adapter.md) — ADR 0005: In-Process MCP Server Adapter with Static Bearer Auth — Stateless Streamable HTTP /mcp endpoint inside Fastify using the official TypeScript SDK v2, static Bearer auth, and shared JSON Schemas.
+- [`docs/adr/0006-api-contract.md`](docs/adr/0006-api-contract.md) — ADR 0006: HTTP REST API Contract — Complete HTTP route table, wire DTO shapes, status codes, and security headers authorizing backend API contracts for Gear 2 slices.
+<!-- AGENT-RIG:DOCS:END -->
+
+# Project Context
+
+## Purpose & Stack
+
+Personal single-owner wishlist web app with dynamic/manual shareable views, multi-currency conversion, no-account friend reservations, and an in-process MCP server for AI assistants.
+
+- **Backend:**
+  Node.js 24 (`"type": "module"`), strict TypeScript (`tsc`), Fastify 5 (`@fastify/cookie`, `@fastify/multipart`, `@fastify/rate-limit`, `@fastify/static`), and SQLite via `better-sqlite3` with raw SQL migrations — see [ADR 0002](docs/adr/0002-stack-and-module-architecture.md).
+- **Domain & Persistence:**
+  Items (optional multi-currency price, Unicode tags, local uploads or external image URLs, soft archive), unguessable dynamic/manual views, and SQLite-cached FX rates (`open.er-api.com` primary, `cbr-xml-daily.ru` fallback) — see [ADR 0003](docs/adr/0003-domain-schema-and-view-evaluation.md).
+- **Auth, Privacy & Reservations:**
+  Single-owner cookie session + static `API_TOKEN_HASH` Bearer auth, zero public disclosure on root `/`, owner spoiler protection with reserved-item delete guard (`409 ITEM_RESERVED`), and `HttpOnly` visitor cookies with multi-device Crockford recovery codes — see [ADR 0004](docs/adr/0004-auth-privacy-and-reservations.md).
+- **MCP & HTTP API Contracts:**
+  In-process stateless Streamable HTTP `/mcp` adapter over domain services ([ADR 0005](docs/adr/0005-mcp-in-process-adapter.md)) and governed REST contract ([ADR 0006](docs/adr/0006-api-contract.md)).
+- **Frontend:**
+  Deferred to Phase 2 under `.rig/rules/ui-change-gate.md`;
+  once a separate `frontend/` package or SPA workspace is added, define path-scoped verification gates here alongside the full gate.
+- **Deployment:**
+  Single non-root Docker container (UID/GID `10001`, loopback `127.0.0.1:3001:3000`, `/app/data` volume, `/health` check) behind host Caddy TLS, built and published to GHCR via GitHub Actions.
+
+## Test & Verification Gates
+
+- **Typecheck:**
+  `npm run typecheck`
+- **Full verification gate (once Slice 1 lands):**
+  `npm test` (builds TypeScript, copies SQL migrations, and runs `node --test`).
+  In the main `architect` session, redirect verbose test output to a scratch log (`npm test > /tmp/wishlist-test.log 2>&1; echo "exit=$?"; tail -20 /tmp/wishlist-test.log`).
+- **Documentation linters:**
+  `rig check-docs` and `rig reflow-docs --check` (run `rig reflow-docs` to reformat and `rig check-docs --fix` to refresh the Documentation Index).
+
+## Project Invariants & Footguns
+
+- **Public repository hygiene:**
+  This repository is intended to be public.
+  Never commit secrets, `.env` files, personal VPS IP addresses, host aliases, or private deployment manuals (local-only operator notes stay strictly inside gitignored `.local/`).
+- **Spoiler protection & delete guard:**
+  Owner read endpoints and all MCP tools must never expose reservation state or visitor data ([ADR 0004](docs/adr/0004-auth-privacy-and-reservations.md)).
+  Default `DELETE /api/admin/items/:id` and MCP `delete_item` must refuse deleting a reserved item (`ITEM_RESERVED`);
+  only explicit `?force=true` on the admin HTTP route may override.
+- **Public view privacy:**
+  Root `/` must never expose wishlist items or view slugs.
+  All `/v/*` and `/api/public/views/*` responses must include `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer`, and reserve/unreserve endpoints must verify item membership in the target view slug.
+- **Deterministic tests:**
+  Tests must use in-memory or temporary SQLite databases, Fastify `app.inject()`, an injected fixed `Clock`, and an injected stub FX fetcher — never live network calls, real wall-clock dependencies, or bound TCP ports.
+- **Accepted ADRs govern contracts:**
+  Workers may implement only contracts explicitly documented in [ADR 0002](docs/adr/0002-stack-and-module-architecture.md) through [ADR 0006](docs/adr/0006-api-contract.md);
+  any schema, wire route, or security-boundary change outside those ADRs requires stopping for human approval per `.rig/rules/contract-change-gate.md`.
