@@ -23,9 +23,15 @@ import { MAX_IMAGE_BYTES } from './modules/items/images.js';
 import { ItemsRepository } from './modules/items/repository.js';
 import { registerItemRoutes } from './modules/items/routes.js';
 import { ItemsService } from './modules/items/service.js';
+import { ReservationsRepository } from './modules/reservations/repository.js';
+import { registerReservationRoutes } from './modules/reservations/routes.js';
+import {
+  createReservationStatusResolver,
+  ReservationsService,
+} from './modules/reservations/service.js';
 import { ViewsRepository } from './modules/views/repository.js';
 import { registerViewRoutes } from './modules/views/routes.js';
-import { ViewsService, type ReservationStatusResolver } from './modules/views/service.js';
+import { ViewsService } from './modules/views/service.js';
 
 export interface ServerOptions {
   config: AppConfig;
@@ -108,13 +114,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   });
   app.decorate('itemsService', itemsService);
 
-  // Slice 5 default until Slice 6 wires visitor sessions and reservation lookups (ADRs 0004 & 0006).
-  const defaultReservationStatusResolver: ReservationStatusResolver = {
-    resolveForItems: () => ({
-      hasVisitorSession: false,
-      statusesByItemId: new Map(),
-    }),
-  };
+  const reservationsRepository = new ReservationsRepository(options.db);
+  const reservationStatusResolver = createReservationStatusResolver(reservationsRepository);
 
   const viewsRepository = new ViewsRepository(options.db);
   const viewsService = new ViewsService({
@@ -123,9 +124,16 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     fxService,
     clock,
     appOrigin: config.appOrigin,
-    reservationStatusResolver: defaultReservationStatusResolver,
+    reservationStatusResolver,
   });
   app.decorate('viewsService', viewsService);
+
+  const reservationsService = new ReservationsService({
+    repository: reservationsRepository,
+    viewsService,
+    clock,
+  });
+  app.decorate('reservationsService', reservationsService);
 
   // ADR 0004 & ADR 0006: enforce anti-index and no-referrer headers on every /api/public/views/* response, including errors and 404s.
   app.addHook('onSend', async (request, reply, payload) => {
@@ -224,6 +232,11 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   await app.register(registerViewRoutes, {
     viewsService,
+  });
+
+  await app.register(registerReservationRoutes, {
+    config,
+    reservationsService,
   });
 
   return app;
