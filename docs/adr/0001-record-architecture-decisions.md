@@ -1,3 +1,7 @@
+---
+description: Record architectural decisions and rejected alternatives as numbered Markdown ADRs under docs/adr/.
+---
+
 # ADR 0001: Record Architecture Decisions
 
 ## Status

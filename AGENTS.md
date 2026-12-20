@@ -134,8 +134,8 @@ Every Markdown file in a rigged repository follows two mechanical invariants enf
 <!-- Managed by `rig update` / `rig check-docs`. Do not edit between AGENT-RIG:DOCS:START and AGENT-RIG:DOCS:END. -->
 ## Documentation Index
 
-- [`docs/backlog.md`](docs/backlog.md) — Backlog
-- [`docs/adr/0001-record-architecture-decisions.md`](docs/adr/0001-record-architecture-decisions.md) — ADR 0001: Record Architecture Decisions
+- [`docs/backlog.md`](docs/backlog.md) — Backlog — Actionability-tiered queue of unlanded implementation slices, gated milestones, open decisions, and rejected ideas.
+- [`docs/adr/0001-record-architecture-decisions.md`](docs/adr/0001-record-architecture-decisions.md) — ADR 0001: Record Architecture Decisions — Record architectural decisions and rejected alternatives as numbered Markdown ADRs under docs/adr/.
 - [`docs/adr/0002-stack-and-module-architecture.md`](docs/adr/0002-stack-and-module-architecture.md) — ADR 0002: Stack, SQLite Storage, and Modular Monolith Architecture — TypeScript on Node 24 with Fastify 5, better-sqlite3, raw SQL migrations, single-container Docker deployment, and modular routes -> service -> repository boundaries.
 - [`docs/adr/0003-domain-schema-and-view-evaluation.md`](docs/adr/0003-domain-schema-and-view-evaluation.md) — ADR 0003: Domain Schema, Multi-Currency Conversion, and View Evaluation — SQLite schema for items, tags, images, unguessable views, dynamic plus manual overrides, and cached multi-currency FX conversion.
 - [`docs/adr/0004-auth-privacy-and-reservations.md`](docs/adr/0004-auth-privacy-and-reservations.md) — ADR 0004: Authentication, Privacy, Spoiler Protection, and No-Account Reservations — Single-owner cookie and Bearer auth, unguessable privacy-hardened views, owner spoiler protection with reserved-item delete guard, and no-account reservations with recovery codes.

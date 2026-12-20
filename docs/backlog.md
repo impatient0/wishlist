@@ -1,6 +1,10 @@
+---
+description: Actionability-tiered queue of unlanded implementation slices, gated milestones, open decisions, and rejected ideas.
+---
+
 # Backlog
 
-<!-- last-doc-audit: YYYY-MM-DD commit=0000000 -->
+<!-- last-doc-audit: 2026-12-20 commit=d48a526 -->
 <!-- last-code-audit: YYYY-MM-DD commit=0000000 -->
 <!-- Authoring rule: Keep this file strictly for concrete, slice-level work items (directional multi-milestone epics belong in an optional roadmap.md under docs/ and enter this backlog only after grounding via /ground). Check docs/adr/ for prior rejections and verify against live code (using a read-only utility research subagent if outside current session context) before inserting any item directly into its actionability tier below. -->
 
@@ -40,7 +44,7 @@
 
 - **Slice 9 (Phase 2, Gear 1 — Human UI Gate): Frontend visual design & interactive mockups**
   - **Question:**
-    Once the backend slices land, approve visual direction, layout, and interactive mockups for `/v/:slug` and `/admin` per `.rig/rules/ui-change-gate.md`, and confirm frontend packaging (Vite + React + Tailwind vs zero-bundler vendored Preact + htm).
+    Approve visual direction, layout, and interactive mockups for `/v/:slug` and `/admin` per `.rig/rules/ui-change-gate.md`, and confirm frontend packaging (Vite + React + Tailwind vs zero-bundler vendored Preact + htm).
 
 - **Automated SSH deployment in GitHub Actions**
   - **Question:**
