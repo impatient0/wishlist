@@ -1,6 +1,11 @@
 # Multi-stage production build governed by ADRs 0002 & 0007.
 FROM node:24-bookworm-slim AS builder
 
+# Native build toolchain for better-sqlite3 fallback compilation in builder stage only (ADR 0002).
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY package.json package-lock.json ./

@@ -42,6 +42,7 @@ describe('deployment configuration (ADR 0002)', () => {
     const builderStage = dockerfile.split(/^FROM node:24-bookworm-slim AS runtime$/m)[0] ?? '';
     const runtimeStage = dockerfile.split(/^FROM node:24-bookworm-slim AS runtime$/m)[1] ?? '';
 
+    assert.match(builderStage, /apt-get install -y --no-install-recommends python3 make g\+\+/);
     assert.match(builderStage, /\bnpm ci\b/);
     assert.match(builderStage, /\bnpm run build\b/);
     assert.match(builderStage, /\bnpm prune --omit=dev\b/);
@@ -50,6 +51,7 @@ describe('deployment configuration (ADR 0002)', () => {
     assert.match(builderStage, /COPY frontend\/ \.\//);
     assert.doesNotMatch(builderStage, /NODE_ENV=production/);
 
+    assert.doesNotMatch(runtimeStage, /\bapt-get\b/);
     assert.match(runtimeStage, /NODE_ENV=production/);
     assert.match(runtimeStage, /HOST=0\.0\.0\.0/);
     assert.match(runtimeStage, /PORT=3000/);
