@@ -274,4 +274,72 @@ describe('server shell and error handling', () => {
       error: { code: 'METHOD_NOT_ALLOWED', message: 'Use POST' },
     });
   });
+
+  it('boots full buildServer stack against file-backed SQLite with production-only decorators', async () => {
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'wishlist-server-smoke-'));
+    const fixture = createFrontendFixture();
+    const dbPath = path.join(tempDir, 'wishlist.db');
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      DATA_DIR: tempDir,
+      DB_PATH: dbPath,
+      APP_ORIGIN: 'https://wishlist.example.com',
+      FX_REFRESH_INTERVAL_MS: '0',
+    });
+    const db = openDatabase(config.dbPath);
+    runMigrations(db, { clock: fixedClock });
+    const app = await buildServer({
+      config,
+      db,
+      clock: fixedClock,
+      fxFetch: async () => new Response('unexpected live fetch', { status: 500 }),
+      frontendDistDir: fixture.dir,
+    });
+
+    try {
+      await app.ready();
+
+      assert.equal(typeof app.requireOwnerAuth, 'function');
+      assert.equal(typeof app.fxService.startPeriodicRefresh, 'function');
+      assert.equal('itemsService' in app, false);
+      assert.equal('viewsService' in app, false);
+      assert.equal('reservationsService' in app, false);
+
+      const migrationRow = db
+        .prepare('SELECT applied_at FROM schema_migrations LIMIT 1')
+        .get() as { applied_at: string } | undefined;
+      assert.equal(migrationRow?.applied_at, fixedClock().toISOString());
+
+      const health = await app.inject({ method: 'GET', url: '/health' });
+      assert.equal(health.statusCode, 200);
+      assert.deepEqual(health.json(), { ok: true });
+
+      const currencies = await app.inject({ method: 'GET', url: '/api/public/currencies' });
+      assert.equal(currencies.statusCode, 200);
+
+      const adminItems = await app.inject({ method: 'GET', url: '/api/admin/items' });
+      assert.equal(adminItems.statusCode, 401);
+      assert.equal(adminItems.json().error.code, 'UNAUTHORIZED');
+
+      const missingView = await app.inject({
+        method: 'GET',
+        url: '/api/public/views/k8xP2mQ9vL4nR7wT1yZ3aB',
+      });
+      assert.equal(missingView.statusCode, 404);
+      assert.equal(missingView.json().error.code, 'NOT_FOUND');
+
+      const mcpUnconfigured = await app.inject({
+        method: 'POST',
+        url: '/mcp',
+        headers: { host: 'wishlist.example.com' },
+      });
+      assert.equal(mcpUnconfigured.statusCode, 503);
+      assert.equal(mcpUnconfigured.json().error.code, 'SERVICE_UNAVAILABLE');
+    } finally {
+      await app.close();
+      db.close();
+      fixture.cleanup();
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });

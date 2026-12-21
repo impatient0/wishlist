@@ -7,7 +7,7 @@ const RECOVERY_GROUP_SIZE = 4;
 const HEX_PATTERN = /^[0-9a-fA-F]+$/;
 export const SHA256_HEX_PATTERN = /^[0-9a-fA-F]{64}$/;
 
-export function generateToken(byteLength = 32): string {
+export function generateToken(byteLength: number): string {
   if (!Number.isInteger(byteLength) || byteLength < 1) {
     throw new Error('byteLength must be a positive integer');
   }

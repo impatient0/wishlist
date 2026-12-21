@@ -71,7 +71,7 @@ describe('password hashing', () => {
 
 describe('tokens and Crockford recovery codes', () => {
   it('generates base64url tokens and 16-byte slugs', () => {
-    const token = generateToken();
+    const token = generateToken(32);
     assert.equal(token.length, 43);
     assert.match(token, /^[A-Za-z0-9_-]+$/);
 

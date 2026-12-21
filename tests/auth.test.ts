@@ -59,25 +59,20 @@ async function createTestApp(overrides?: Partial<NodeJS.ProcessEnv>, initialIso 
   runMigrations(db, { clock: clock.now });
   const app = await buildServer({ config, db, clock: clock.now, logger: false });
 
-  app.get('/test/protected', { preHandler: app.requireOwnerAuth }, async (request) => ({
+  app.get('/test/protected', { preHandler: app.requireOwnerAuth }, async () => ({
     ok: true,
-    authMethod: request.authMethod,
   }));
-  app.post('/test/protected', { preHandler: app.requireOwnerAuth }, async (request) => ({
+  app.post('/test/protected', { preHandler: app.requireOwnerAuth }, async () => ({
     ok: true,
-    authMethod: request.authMethod,
   }));
-  app.put('/test/protected', { preHandler: app.requireOwnerAuth }, async (request) => ({
+  app.put('/test/protected', { preHandler: app.requireOwnerAuth }, async () => ({
     ok: true,
-    authMethod: request.authMethod,
   }));
-  app.patch('/test/protected', { preHandler: app.requireOwnerAuth }, async (request) => ({
+  app.patch('/test/protected', { preHandler: app.requireOwnerAuth }, async () => ({
     ok: true,
-    authMethod: request.authMethod,
   }));
-  app.delete('/test/protected', { preHandler: app.requireOwnerAuth }, async (request) => ({
+  app.delete('/test/protected', { preHandler: app.requireOwnerAuth }, async () => ({
     ok: true,
-    authMethod: request.authMethod,
   }));
 
   return { app, db, clock, config };
@@ -454,7 +449,7 @@ describe('requireOwnerAuth middleware and static Bearer verification', () => {
         headers: { cookie: cookieHeader },
       });
       assert.equal(readRes.statusCode, 200);
-      assert.deepEqual(readRes.json(), { ok: true, authMethod: 'cookie' });
+      assert.deepEqual(readRes.json(), { ok: true });
 
       for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
         const originOk = await app.inject({
@@ -463,7 +458,7 @@ describe('requireOwnerAuth middleware and static Bearer verification', () => {
           headers: { cookie: cookieHeader, origin: TEST_APP_ORIGIN },
         });
         assert.equal(originOk.statusCode, 200);
-        assert.deepEqual(originOk.json(), { ok: true, authMethod: 'cookie' });
+        assert.deepEqual(originOk.json(), { ok: true });
 
         const refererOk = await app.inject({
           method,
@@ -471,7 +466,7 @@ describe('requireOwnerAuth middleware and static Bearer verification', () => {
           headers: { cookie: cookieHeader, referer: `${TEST_APP_ORIGIN}/admin?tab=items` },
         });
         assert.equal(refererOk.statusCode, 200);
-        assert.deepEqual(refererOk.json(), { ok: true, authMethod: 'cookie' });
+        assert.deepEqual(refererOk.json(), { ok: true });
 
         const missing = await app.inject({
           method,
@@ -532,7 +527,7 @@ describe('requireOwnerAuth middleware and static Bearer verification', () => {
           headers: { authorization: `Bearer ${TEST_API_TOKEN}` },
         });
         assert.equal(res.statusCode, 200);
-        assert.deepEqual(res.json(), { ok: true, authMethod: 'bearer' });
+        assert.deepEqual(res.json(), { ok: true });
       }
 
       const lowerCaseScheme = await app.inject({
@@ -541,7 +536,7 @@ describe('requireOwnerAuth middleware and static Bearer verification', () => {
         headers: { authorization: `bearer ${TEST_API_TOKEN}` },
       });
       assert.equal(lowerCaseScheme.statusCode, 200);
-      assert.deepEqual(lowerCaseScheme.json(), { ok: true, authMethod: 'bearer' });
+      assert.deepEqual(lowerCaseScheme.json(), { ok: true });
 
       const invalidHeaders = [
         'Bearer wrong-token',

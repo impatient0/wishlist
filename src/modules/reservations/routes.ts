@@ -18,12 +18,6 @@ import {
   type ReservationsService,
 } from './service.js';
 
-declare module 'fastify' {
-  interface FastifyInstance {
-    reservationsService: ReservationsService;
-  }
-}
-
 export interface ReservationRoutesOptions {
   config: AppConfig;
   reservationsService: ReservationsService;

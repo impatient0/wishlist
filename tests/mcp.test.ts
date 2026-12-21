@@ -744,22 +744,17 @@ describe('MCP /mcp adapter', () => {
   it('sanitizes unexpected non-AppError failures into INTERNAL_ERROR without leaking details', async () => {
     const { app, db } = await createTestHarness();
     try {
-      const originalGetItem = app.itemsService.getItem.bind(app.itemsService);
-      app.itemsService.getItem = () => {
-        throw new Error('secret sqlite path /var/lib/wishlist.db');
-      };
-      try {
-        const result = await callTool(app, 'get_item', { id: 'any-id' });
-        assert.equal(result.isError, true);
-        assert.deepEqual(JSON.parse(result.content[0]!.text), {
-          error: {
-            code: 'INTERNAL_ERROR',
-            message: 'Internal server error',
-          },
-        });
-      } finally {
-        app.itemsService.getItem = originalGetItem;
-      }
+      // Drop items to trigger a genuine non-AppError SQLite failure inside get_item.
+      db.exec('PRAGMA foreign_keys = OFF; DROP TABLE items;');
+      const result = await callTool(app, 'get_item', { id: 'any-id' });
+      assert.equal(result.isError, true);
+      assert.deepEqual(JSON.parse(result.content[0]!.text), {
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: 'Internal server error',
+        },
+      });
+      assert.equal(result.content[0]!.text.includes('no such table'), false);
     } finally {
       await app.close();
       db.close();
