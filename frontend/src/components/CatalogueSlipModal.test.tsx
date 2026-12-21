@@ -45,8 +45,8 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
       <ItemEntry placement={placement} locale="ru" onSelect={() => {}} />,
     );
 
-    expect(html).toContain('ad-card ad-w4');
-    expect(html).toContain('class="ad-hit"');
+    expect(html).toContain('entry-card entry-w4');
+    expect(html).toContain('class="entry-hit"');
     expect(html).toContain('Keychron Q1 Pro');
     expect(html).toContain('Grey aluminium chassis');
     expect(html).toContain('geekboards.ru ↗');
@@ -76,7 +76,7 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
       <ItemEntry placement={placement} locale="ru" onSelect={() => {}} />,
     );
 
-    expect(html).toContain('ad-typo-body');
+    expect(html).toContain('entry-typo-body');
     expect(html).toContain('card-stamp-wrap');
     expect(html).toContain('stamp stamp-card stamp-mine stamp-long');
     expect(html).not.toContain('plate-stamp-backing');

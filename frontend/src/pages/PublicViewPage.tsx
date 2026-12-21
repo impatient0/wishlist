@@ -564,7 +564,7 @@ export function PublicViewPage({
       ) : null}
 
       <section
-        className="ad-grid-packed"
+        className="entry-grid-packed"
         style={{ gridTemplateColumns: `repeat(${packed.subCols}, minmax(0, 1fr))` }}
         aria-label={data.view.name}
       >

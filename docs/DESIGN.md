@@ -107,9 +107,9 @@ Rules:
     When `N < cols` (tiny filtered rubrics), fall back to natural left-aligned placement without stretching items across the full sheet.
   - **Photo-slot-aware aspect packing (zero layout shift):**
     derived synchronously from persisted `image.width` / `image.height` and `image.contentBox` / `image.bgColor` ([ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0006](adr/0006-api-contract.md)).
-    Rather than mapping raw image aspect ratios onto outer card spans, the packer evaluates each candidate `(w, h)` placement (and layout mode on desktop `1.5×1`) against the **actual rendered `.ad-plate` aspect ratio** for the active column count `cols`, ribbon presence, and description presence:
+    Rather than mapping raw image aspect ratios onto outer card spans, the packer evaluates each candidate `(w, h)` placement (and layout mode on desktop `1.5×1`) against the **actual rendered `.entry-plate` aspect ratio** for the active column count `cols`, ribbon presence, and description presence:
     - **`1×1` (`2×2`):**
-      vertical stack whose leftover `.ad-plate` is landscape (`~1.5–2.0`).
+      vertical stack whose leftover `.entry-plate` is landscape (`~1.5–2.0`).
     - **`1.5×1` (`3×2`, dual-mode on desktop):**
       - **Horizontal split** (`44%` left plate, `~0.60–0.74` portrait slot) for portrait/tall-subject photos.
       - **Top-plate stacked** (full-width top plate above compact title, 2-line description, and price, `~2.0–2.4` wide landscape slot) for wide/landscape-subject photos.
@@ -249,7 +249,7 @@ Construction:
   JetBrains Mono 700 uppercase, `letter-spacing: 0.13em` (`0.10em` for 10+ character labels), `22px` desktop / `18px` mobile (`19px` / `15px` for 10+ character labels), `padding: 10px 20px` desktop / `8px 14px` mobile, framed by a heavy outer border (`4px` desktop / `3.5px` mobile `solid currentColor`) and a distinct inset inner rule (`1.5px solid currentColor`).
   On `reserved_by_me` modals, omit the stamp and render the full-width secondary «Отменить бронь» / "Cancel reservation" button directly.
 - **Card-overlay raw stamp (public grid cards):**
-  JetBrains Mono 700 uppercase, `letter-spacing: 0.08em`, `clamp(18px, 10.6cqw, 28px)` (`clamp(14px, 8.8cqw, 23.5px)` and `letter-spacing: 0.04em` for 10+ character labels like `ЗАБРОНИРОВАНО`), `border-width: 4px`, `padding: 10px 16px` (`9px 10px` for long labels), rendered raw with zero card wash or blur directly over the full `.ad-card` (`z-index: 10`, `pointer-events: none`).
+  JetBrains Mono 700 uppercase, `letter-spacing: 0.08em`, `clamp(18px, 10.6cqw, 28px)` (`clamp(14px, 8.8cqw, 23.5px)` and `letter-spacing: 0.04em` for 10+ character labels like `ЗАБРОНИРОВАНО`), `border-width: 4px`, `padding: 10px 16px` (`9px 10px` for long labels), rendered raw with zero card wash or blur directly over the full `.entry-card` (`z-index: 10`, `pointer-events: none`).
   Only on light-mode `pol-ink` cards does the stamp mount on a `--paper` backing slip (`3px` mobile / `4px` desktop padding, plus a hard `4px` `--vermilion` offset on `reserved_by_me`) to stay legible against the inverted `--ink` background;
   dark-mode `pol-ink` cards render raw.
 - **Natural position & rotation jitter:**
@@ -360,7 +360,7 @@ It renders no data, no view names, and no link to `/admin` ([ADR 0004](adr/0004-
 These checks keep autonomous slices from drifting back to generic SaaS defaults:
 
 - The Tailwind theme **replaces** (does not extend) `colors` with the tokens above, sets every `borderRadius` key to `0`, and replaces `boxShadow` with only `hard-2`, `hard-3`, and `hard-6` offsets.
-- A frontend lint script (`frontend/scripts/design-lint.mjs`, run via `npm run lint:design` in the frontend verification gate and CI) fails on any `rounded-*`, `shadow-sm|md|lg|xl|2xl|inner`, `blur-*`, `backdrop-blur-*`, `bg-gradient-*`, raw hex colours outside the token stylesheet, or emoji in source.
+- A frontend lint script (`frontend/scripts/design-lint.mjs`, run via `npm run lint:design` in the frontend verification gate and CI) fails on any `rounded-*`, `shadow-sm|md|lg|xl|2xl|inner`, `blur-*`, `backdrop-blur-*`, `bg-gradient-*`, `ad-*` CSS classes (which trigger EasyList/AdGuard cosmetic hiding rules such as `##.ad-card`), raw hex colours outside the token stylesheet, or emoji in source.
 
 ## Rejected Alternatives
 
@@ -404,8 +404,8 @@ These checks keep autonomous slices from drifting back to generic SaaS defaults:
   Rejected because lazy-loaded images would reshuffle the grid (CLS) while scrolling;
   uploaded image dimensions and framing metadata are persisted server-side ([ADR 0003](adr/0003-domain-schema-and-view-evaluation.md)) with deterministic square-slot fallbacks for external URLs.
 - **Horizontal-split-only `1.5×1` (`3×2`) cards for landscape photos:**
-  Rejected because a `44%`-width left media split produces a `~0.60–0.74` portrait `.ad-plate`, severely cropping wide product shots;
-  `1.5×1` is dual-mode (horizontal split for portrait subjects, top-plate stacked for wide landscape subjects) and the packer scores actual `.ad-plate` aspect ratios directly.
+  Rejected because a `44%`-width left media split produces a `~0.60–0.74` portrait `.entry-plate`, severely cropping wide product shots;
+  `1.5×1` is dual-mode (horizontal split for portrait subjects, top-plate stacked for wide landscape subjects) and the packer scores actual `.entry-plate` aspect ratios directly.
 - **`1×1`-only, per-item-mixed, or view-capped `pol-ink` polarity for multi-item shops:**
   Rejected because flipping between light and dark cards inside the same shop (across sibling items or between `1×1` and larger spans) clashes more loudly than differing rules, and adding a domain-count cap introduces view-dependent state;
   `deriveAdVisualRecipe` keys cosmetic finishes (including `1×1` `archetype`) on the shop link's second-level domain label and applies `pol-ink` across all photo-card dimensions without a view-level cap.

@@ -239,7 +239,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
     expect(photoRes.placed.reduce((sum, p) => sum + p.w, 0)).toBeLessThan(photoRes.subCols);
   });
 
-  it('models rendered .ad-plate aspect ratios across breakpoints and layout variants (DESIGN.md §4 & §5.2)', () => {
+  it('models rendered .entry-plate aspect ratios across breakpoints and layout variants (DESIGN.md §4 & §5.2)', () => {
     const sample = makeItem({
       id: 'plate-sample',
       name: 'Ceramic Pour-Over Kettle',
@@ -276,7 +276,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
     expect(mobile2x3).toBeLessThan(0.85);
   });
 
-  it('routes wide, tall, square, unmeasured external, and photo-less items to matching .ad-plate slots', () => {
+  it('routes wide, tall, square, unmeasured external, and photo-less items to matching .entry-plate slots', () => {
     const desc = 'Detailed product description kept concise for editorial balance.';
     const wide = makeItem({
       id: 'wide-1',

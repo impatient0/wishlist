@@ -87,19 +87,19 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
   const isW3Split = recipe.hasPhoto && w === 3 && layoutVariant === 'split';
 
   const sizeClass = [
-    w === 3 ? 'ad-w3' : w === 4 ? 'ad-w4' : '',
-    isW3Stacked ? 'ad-w3-stacked' : isW3Split ? 'ad-w3-split' : '',
-    h === 3 ? 'ad-h3' : h === 4 ? 'ad-h4' : '',
+    w === 3 ? 'entry-w3' : w === 4 ? 'entry-w4' : '',
+    isW3Stacked ? 'entry-w3-stacked' : isW3Split ? 'entry-w3-split' : '',
+    h === 3 ? 'entry-h3' : h === 4 ? 'entry-h4' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
   const cardClass = [
-    'ad-card',
+    'entry-card',
     sizeClass,
     recipe.frame,
     recipe.polarity,
-    recipe.archetype === 'poster' ? 'ad-archetype-poster' : '',
+    recipe.archetype === 'poster' ? 'entry-archetype-poster' : '',
     taken ? 'taken' : '',
   ]
     .filter(Boolean)
@@ -117,26 +117,26 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
     ) : null;
 
   const headerBand = recipe.ribbon ? (
-    <div className="ad-ribbon">
-      <span className="ad-ribbon-tag">{firstTag}</span>
-      {shopLink && w >= 3 ? <span className="ad-ribbon-host">{shopLink.host}</span> : null}
+    <div className="entry-ribbon">
+      <span className="entry-ribbon-tag">{firstTag}</span>
+      {shopLink && w >= 3 ? <span className="entry-ribbon-host">{shopLink.host}</span> : null}
     </div>
   ) : (
-    <div className="ad-kicker-row">
-      <span className="ad-kicker-tag">§ {firstTag}</span>
-      {!recipe.hasPhoto && shopLink ? <span className="ad-kicker-host">{shopLink.host}</span> : null}
+    <div className="entry-kicker-row">
+      <span className="entry-kicker-tag">§ {firstTag}</span>
+      {!recipe.hasPhoto && shopLink ? <span className="entry-kicker-host">{shopLink.host}</span> : null}
     </div>
   );
 
   const matteColor = showPhotoImg && framing.fit === 'contain' ? framing.matteColor : null;
 
-  // DESIGN.md §5.4 & §5.6: apply hover/taken greyscale filter on .ad-plate-media so contain matte tracks the photo
-  // seamlessly while .card-stamp-wrap sits outside .ad-hit at card level, preserving vivid vermilion stamps.
+  // DESIGN.md §5.4 & §5.6: apply hover/taken greyscale filter on .entry-plate-media so contain matte tracks the photo
+  // seamlessly while .card-stamp-wrap sits outside .entry-hit at card level, preserving vivid vermilion stamps.
   const photoPlate = (
-    <div className={`ad-plate ${showPhotoImg ? 'has-photo' : ''}`}>
+    <div className={`entry-plate ${showPhotoImg ? 'has-photo' : ''}`}>
       {showPhotoImg ? (
         <div
-          className={matteColor !== null ? 'ad-plate-media is-contain' : 'ad-plate-media'}
+          className={matteColor !== null ? 'entry-plate-media is-contain' : 'entry-plate-media'}
           style={matteColor !== null ? { backgroundColor: matteColor } : undefined}
         >
           <img
@@ -160,15 +160,15 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
     cardContent = (
       <>
         {headerBand}
-        <div className="ad-typo-body">
-          <div className="ad-typo-ornament" aria-hidden="true">
+        <div className="entry-typo-body">
+          <div className="entry-typo-ornament" aria-hidden="true">
             — § —
           </div>
-          <h3 className="ad-typo-title dim">{item.name}</h3>
-          <div className="ad-typo-rule" aria-hidden="true" />
-          {description.length > 0 ? <p className="ad-typo-desc">{description}</p> : null}
+          <h3 className="entry-typo-title dim">{item.name}</h3>
+          <div className="entry-typo-rule" aria-hidden="true" />
+          {description.length > 0 ? <p className="entry-typo-desc">{description}</p> : null}
         </div>
-        <div className="ad-footer">
+        <div className="entry-footer">
           {renderPriceCallout(item, recipe.priceStyle, true, locale, dict.anyBudget)}
         </div>
       </>
@@ -178,21 +178,21 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
     cardContent = (
       <>
         {recipe.ribbon ? headerBand : null}
-        <div className="ad-horiz-inner">
-          <div className="ad-horiz-media">{photoPlate}</div>
-          <div className="ad-horiz-copy">
+        <div className="entry-horiz-inner">
+          <div className="entry-horiz-media">{photoPlate}</div>
+          <div className="entry-horiz-copy">
             {!recipe.ribbon ? (
-              <div className="ad-kicker-row">
-                <span className="ad-kicker-tag">§ {firstTag}</span>
+              <div className="entry-kicker-row">
+                <span className="entry-kicker-tag">§ {firstTag}</span>
               </div>
             ) : null}
-            <h3 className="ad-title dim">{item.name}</h3>
-            {description.length > 0 ? <p className="ad-desc">{description}</p> : null}
-            <div className="ad-footer">
+            <h3 className="entry-title dim">{item.name}</h3>
+            {description.length > 0 ? <p className="entry-desc">{description}</p> : null}
+            <div className="entry-footer">
               {renderPriceCallout(item, recipe.priceStyle, false, locale, dict.anyBudget)}
               {shopLink ? (
-                <div className="ad-host-row">
-                  <span className="ad-host-text">{shopLink.host} ↗</span>
+                <div className="entry-host-row">
+                  <span className="entry-host-text">{shopLink.host} ↗</span>
                 </div>
               ) : null}
             </div>
@@ -206,13 +206,13 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
       <>
         {headerBand}
         {photoPlate}
-        <h3 className="ad-title dim">{item.name}</h3>
-        {description.length > 0 ? <p className="ad-desc">{description}</p> : null}
-        <div className="ad-footer">
+        <h3 className="entry-title dim">{item.name}</h3>
+        {description.length > 0 ? <p className="entry-desc">{description}</p> : null}
+        <div className="entry-footer">
           {renderPriceCallout(item, recipe.priceStyle, false, locale, dict.anyBudget)}
           {shopLink && !recipe.ribbon ? (
-            <div className="ad-host-row">
-              <span className="ad-host-text">{shopLink.host} ↗</span>
+            <div className="entry-host-row">
+              <span className="entry-host-text">{shopLink.host} ↗</span>
             </div>
           ) : null}
         </div>
@@ -223,14 +223,14 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
     cardContent = (
       <>
         {headerBand}
-        <h3 className="ad-title dim">{item.name}</h3>
+        <h3 className="entry-title dim">{item.name}</h3>
         {photoPlate}
-        {description.length > 0 ? <p className="ad-desc">{description}</p> : null}
-        <div className="ad-footer">
+        {description.length > 0 ? <p className="entry-desc">{description}</p> : null}
+        <div className="entry-footer">
           {renderPriceCallout(item, recipe.priceStyle, true, locale, dict.anyBudget)}
           {shopLink && h >= 3 ? (
-            <div className="ad-host-row ad-host-row-center">
-              <span className="ad-host-text">{shopLink.host} ↗</span>
+            <div className="entry-host-row entry-host-row-center">
+              <span className="entry-host-text">{shopLink.host} ↗</span>
             </div>
           ) : null}
         </div>
@@ -242,13 +242,13 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
       <>
         {headerBand}
         {photoPlate}
-        <h3 className="ad-title dim">{item.name}</h3>
-        {description.length > 0 ? <p className="ad-desc">{description}</p> : null}
-        <div className="ad-footer">
+        <h3 className="entry-title dim">{item.name}</h3>
+        {description.length > 0 ? <p className="entry-desc">{description}</p> : null}
+        <div className="entry-footer">
           {renderPriceCallout(item, recipe.priceStyle, false, locale, dict.anyBudget)}
           {shopLink && !recipe.ribbon ? (
-            <div className="ad-host-row">
-              <span className="ad-host-text">{shopLink.host} ↗</span>
+            <div className="entry-host-row">
+              <span className="entry-host-text">{shopLink.host} ↗</span>
             </div>
           ) : null}
         </div>
@@ -264,7 +264,7 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
         gridRow: `${y + 1} / span ${h}`,
       }}
     >
-      <button type="button" className="ad-hit" onClick={() => onSelect(item.id)}>
+      <button type="button" className="entry-hit" onClick={() => onSelect(item.id)}>
         {cardContent}
       </button>
       {stampNode ? <div className="card-stamp-wrap">{stampNode}</div> : null}
