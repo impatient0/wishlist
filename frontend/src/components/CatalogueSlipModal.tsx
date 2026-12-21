@@ -158,17 +158,14 @@ export function CatalogueSlipModal({
           {taken ? (
             <Stamp itemId={item.id} variant="other" label={dict.taken} />
           ) : mine ? (
-            <>
-              <Stamp itemId={item.id} variant="mine" label={dict.yours} />
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={isPending}
-                onClick={() => onUnreserve(item.id)}
-              >
-                {isPending ? dict.cancelling : dict.cancel}
-              </button>
-            </>
+            <button
+              type="button"
+              className="btn btn-secondary w-full"
+              disabled={isPending}
+              onClick={() => onUnreserve(item.id)}
+            >
+              {isPending ? dict.cancelling : dict.cancel}
+            </button>
           ) : (
             <button
               type="button"

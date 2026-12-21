@@ -55,7 +55,7 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
     expect(html).not.toContain('frame-corners');
   });
 
-  it('renders typographic display ads with inline paper-backed stamp when photo-less and reserved', () => {
+  it('renders typographic display ads with raw card-overlay stamp when photo-less and reserved', () => {
     const item = makePublicItem({
       id: 'typo-reserved',
       image: null,
@@ -77,7 +77,9 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
     );
 
     expect(html).toContain('ad-typo-body');
-    expect(html).toContain('plate-stamp-backing backing-mine');
+    expect(html).toContain('card-stamp-wrap');
+    expect(html).toContain('stamp stamp-card stamp-mine stamp-long');
+    expect(html).not.toContain('plate-stamp-backing');
     expect(html).toContain('ВАШ ПОДАРОК');
   });
 
@@ -109,13 +111,14 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
         onUnreserve={() => {}}
       />,
     );
-    expect(mineHtml).toContain('YOUR GIFT');
+    expect(mineHtml).not.toContain('YOUR GIFT');
+    expect(mineHtml).toContain('class="btn btn-secondary w-full"');
     expect(mineHtml).toContain('Cancel reservation');
 
     const takenHtml = renderToStaticMarkup(
       <CatalogueSlipModal
         item={makePublicItem({ reservationStatus: 'reserved_by_other' })}
-        locale="en"
+        locale="ru"
         isPending={false}
         onClose={() => {}}
         onReserve={() => {}}
@@ -123,7 +126,8 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
       />,
     );
     expect(takenHtml).toContain('class="modal-slip taken"');
-    expect(takenHtml).toContain('RESERVED');
-    expect(takenHtml).not.toContain('Cancel reservation');
+    expect(takenHtml).toContain('stamp stamp-other stamp-long');
+    expect(takenHtml).toContain('ЗАБРОНИРОВАНО');
+    expect(takenHtml).not.toContain('Отменить бронь');
   });
 });

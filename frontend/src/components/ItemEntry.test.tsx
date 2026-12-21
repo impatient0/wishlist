@@ -139,7 +139,7 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
     expect(ribbonHtml).toContain(ribbonPicked.host);
   });
 
-  it('omits description and renders paper-backed stamp cleanly in 3x2 stacked mode', () => {
+  it('omits description and renders raw card-overlay stamp cleanly in 3x2 stacked mode', () => {
     const picked = findItemWithRibbon(false);
     const item = makeItem({
       id: picked.id,
@@ -165,8 +165,75 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
     expect(html).toContain('ad-w3-stacked');
     expect(html).toContain('taken');
     expect(html).not.toContain('class="ad-desc"');
-    expect(html).toContain('plate-stamp-wrap');
+    expect(html).toContain('card-stamp-wrap');
+    expect(html).toContain('stamp-card');
+    expect(html).not.toContain('plate-stamp-backing');
     expect(html).toContain('RESERVED');
+  });
+
+  it('mounts card-stamp-backing only on pol-ink cards (DESIGN.md §5.6)', () => {
+    const findPolarity = (want: 'pol-ink' | 'pol-paper') => {
+      for (let i = 0; i < 80; i += 1) {
+        const link = `https://polarity-${i}.example/item`;
+        const id = `pol-test-${i}`;
+        if (deriveAdVisualRecipe(makeItem({ id, link, image: null }), 2, 2).polarity === want) {
+          return { id, link };
+        }
+      }
+      throw new Error(`Could not find domain with polarity=${want}`);
+    };
+
+    const inkPicked = findPolarity('pol-ink');
+    const inkItem = makeItem({
+      id: inkPicked.id,
+      link: inkPicked.link,
+      image: null,
+      reservationStatus: 'reserved_by_me',
+    });
+    const inkHtml = renderToStaticMarkup(
+      <ItemEntry
+        placement={{
+          item: inkItem,
+          index: 0,
+          x: 0,
+          y: 0,
+          w: 2,
+          h: 2,
+          layoutVariant: 'stacked',
+          framing: computePhotoFraming(inkItem, 4, 2, 2, 'stacked'),
+        }}
+        locale="en"
+        onSelect={() => {}}
+      />,
+    );
+    expect(inkHtml).toContain('pol-ink');
+    expect(inkHtml).toContain('card-stamp-backing backing-mine');
+
+    const paperPicked = findPolarity('pol-paper');
+    const paperItem = makeItem({
+      id: paperPicked.id,
+      link: paperPicked.link,
+      image: null,
+      reservationStatus: 'reserved_by_other',
+    });
+    const paperHtml = renderToStaticMarkup(
+      <ItemEntry
+        placement={{
+          item: paperItem,
+          index: 1,
+          x: 2,
+          y: 0,
+          w: 2,
+          h: 2,
+          layoutVariant: 'stacked',
+          framing: computePhotoFraming(paperItem, 4, 2, 2, 'stacked'),
+        }}
+        locale="en"
+        onSelect={() => {}}
+      />,
+    );
+    expect(paperHtml).not.toContain('pol-ink');
+    expect(paperHtml).not.toContain('card-stamp-backing');
   });
 });
 
@@ -207,13 +274,13 @@ describe('ItemEntry photo framing and matte isolation (DESIGN.md §5.4)', () => 
     expect(html).toContain(`background-color:${TEST_MATTE_CREAM}`);
     expect(html).toContain('object-position:50% 50%');
 
-    // .plate-stamp-wrap must be rendered as a sibling after closing </div> of .ad-plate-media.
+    // .card-stamp-wrap must be rendered as a card-level sibling after closing </button> of .ad-hit.
     const mediaStart = html.indexOf('class="ad-plate-media is-contain"');
-    const mediaClose = html.indexOf('</div>', mediaStart);
-    const stampStart = html.indexOf('class="plate-stamp-wrap"');
+    const hitClose = html.indexOf('</button>', mediaStart);
+    const stampStart = html.indexOf('class="card-stamp-wrap"');
     expect(mediaStart).toBeGreaterThan(-1);
-    expect(mediaClose).toBeGreaterThan(mediaStart);
-    expect(stampStart).toBeGreaterThan(mediaClose);
+    expect(hitClose).toBeGreaterThan(mediaStart);
+    expect(stampStart).toBeGreaterThan(hitClose);
     expect(html).toContain('YOUR GIFT');
   });
 
@@ -294,8 +361,8 @@ describe('ItemEntry photo framing and matte isolation (DESIGN.md §5.4)', () => 
     expect(html).toContain(`object-position:${framing.objectPosition}`);
 
     const mediaStart = html.indexOf('class="ad-plate-media"');
-    const mediaClose = html.indexOf('</div>', mediaStart);
-    const stampStart = html.indexOf('class="plate-stamp-wrap"');
-    expect(stampStart).toBeGreaterThan(mediaClose);
+    const hitClose = html.indexOf('</button>', mediaStart);
+    const stampStart = html.indexOf('class="card-stamp-wrap"');
+    expect(stampStart).toBeGreaterThan(hitClose);
   });
 });
