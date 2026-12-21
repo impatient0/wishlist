@@ -30,8 +30,7 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
       y: 0,
       w: 4,
       h: 2,
-      prefW: 4,
-      prefH: 2,
+      layoutVariant: 'split',
     };
 
     const html = renderToStaticMarkup(
@@ -61,8 +60,7 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
       y: 0,
       w: 2,
       h: 2,
-      prefW: 2,
-      prefH: 2,
+      layoutVariant: 'stacked',
     };
 
     const html = renderToStaticMarkup(
