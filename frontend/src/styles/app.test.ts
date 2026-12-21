@@ -5,8 +5,8 @@ function stripCssComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
-describe('touch-first link tap targets (DESIGN.md §5.2, §8)', () => {
-  it('keeps .link and .shop-caption at 44px on touch and collapses them under fine-pointer hover', () => {
+describe('broadsheet CSS invariants (DESIGN.md §4, §5.2, §5.7, §5.10, §6, §8)', () => {
+  it('keeps .link at 44px on touch and collapses it under fine-pointer hover', () => {
     const cleaned = stripCssComments(appCss);
     const finePointerMarker = '@media (hover: hover) and (pointer: fine)';
     const markerIndex = cleaned.indexOf(finePointerMarker);
@@ -16,11 +16,8 @@ describe('touch-first link tap targets (DESIGN.md §5.2, §8)', () => {
     const finePointerCss = cleaned.slice(markerIndex);
 
     expect(touchCss).toMatch(/\.link\s*\{[^}]*min-height:\s*44px;/);
-    expect(touchCss).toMatch(/\.shop-caption\s*\{[^}]*min-height:\s*44px;/);
     expect(touchCss).toMatch(/\.link-inline\s*\{[^}]*min-height:\s*0;[^}]*display:\s*inline;/);
-
     expect(finePointerCss).toMatch(/\.link\s*\{[^}]*min-height:\s*0;/);
-    expect(finePointerCss).toMatch(/\.shop-caption\s*\{[^}]*min-height:\s*20px;/);
   });
 
   it('pins the recovery slip fixed with zero layout shift and 44px touch controls', () => {
@@ -42,5 +39,20 @@ describe('touch-first link tap targets (DESIGN.md §5.2, §8)', () => {
     expect(finePointerCss).toMatch(/\.recovery-slip-btn\s*\{[^}]*min-height:\s*32px;/);
     expect(finePointerCss).toMatch(/\.recovery-icon-copy\s*\{[^}]*width:\s*16px;/);
     expect(finePointerCss).toMatch(/\.recovery-icon-scissors\s*\{[^}]*width:\s*18px;/);
+  });
+
+  it('widens public broadsheet to 1760px, hides specks below 1920px, and omits rejected corner-square frames', () => {
+    const cleaned = stripCssComments(appCss);
+    expect(cleaned).toMatch(/\.page-shell\s*\{[^}]*max-width:\s*1200px;/);
+    expect(cleaned).toMatch(/\.page-shell-public\s*\{[^}]*max-width:\s*1760px;/);
+    expect(cleaned).toMatch(/@media\s*\(max-width:\s*1919px\)\s*\{[^}]*\.speck\s*\{[^}]*display:\s*none;/);
+    expect(cleaned).not.toContain('frame-corners');
+  });
+
+  it('renders Catalogue Slip as a mobile bottom sheet and centred desktop modal with contain-fit photo', () => {
+    const cleaned = stripCssComments(appCss);
+    expect(cleaned).toMatch(/\.slip-backdrop\s*\{[^}]*align-items:\s*flex-end;/);
+    expect(cleaned).toMatch(/\.modal-slip\s*\{[^}]*border-top:\s*3px solid var\(--ink\);/);
+    expect(cleaned).toMatch(/\.slip-photo-frame img\s*\{[^}]*object-fit:\s*contain;/);
   });
 });

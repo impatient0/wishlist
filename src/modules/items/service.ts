@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
+import type Database from 'better-sqlite3';
 import type { Clock } from '../../lib/clock.js';
 import { NotFoundError, ValidationError } from '../../lib/errors.js';
 import { fromMinorUnits, ISO_CURRENCY_PATTERN, toMinorUnits } from '../../lib/money.js';
 import {
   deleteUploadedImage,
+  parseImageDimensions,
   readUploadedImage,
   saveUploadedImage,
   type StoredImageFile,
 } from './images.js';
-import type { ItemRecord, ItemsRepository } from './repository.js';
+import { ItemsRepository, type ItemRecord } from './repository.js';
 export type { ItemRecord } from './repository.js';
 import type {
   AdminItemDto,
@@ -124,9 +126,19 @@ function toImageDto(item: ItemRecord): ItemImageDto | null {
     return null;
   }
   if (item.imageKind === 'upload') {
-    return { kind: 'upload', url: `/uploads/${item.imageValue}` };
+    return {
+      kind: 'upload',
+      url: `/uploads/${item.imageValue}`,
+      width: item.imageWidth,
+      height: item.imageHeight,
+    };
   }
-  return { kind: 'url', url: item.imageValue };
+  return {
+    kind: 'url',
+    url: item.imageValue,
+    width: null,
+    height: null,
+  };
 }
 
 export function toAdminItemDto(item: ItemRecord): AdminItemDto {
@@ -220,6 +232,8 @@ export class ItemsService {
       priceCurrency,
       imageKind: imageUrl !== null ? 'url' : null,
       imageValue: imageUrl,
+      imageWidth: null,
+      imageHeight: null,
       tags,
       nowIso: this.clock().toISOString(),
     });
@@ -237,10 +251,15 @@ export class ItemsService {
 
     let imageKind: 'url' | null | undefined;
     let imageValue: string | null | undefined;
+    let imageWidth: null | undefined;
+    let imageHeight: null | undefined;
     if (input.imageUrl !== undefined) {
       const normalizedUrl = normalizeNullableUrl(input.imageUrl, 'imageUrl');
       imageKind = normalizedUrl !== null ? 'url' : null;
       imageValue = normalizedUrl;
+      // ADR 0003: switching to external URL or clearing image always clears persisted dimensions.
+      imageWidth = null;
+      imageHeight = null;
     }
 
     const updated = this.repository.update(id, {
@@ -251,6 +270,8 @@ export class ItemsService {
       priceCurrency: price?.priceCurrency,
       imageKind,
       imageValue,
+      imageWidth,
+      imageHeight,
       tags,
       nowIso: this.clock().toISOString(),
     });
@@ -304,12 +325,16 @@ export class ItemsService {
     }
 
     const filename = await saveUploadedImage(this.uploadsDir, data);
+    // ADR 0003: parse pixel dimensions directly from validated header bytes on local upload.
+    const dimensions = parseImageDimensions(data);
 
     let updated;
     try {
       updated = this.repository.update(id, {
         imageKind: 'upload',
         imageValue: filename,
+        imageWidth: dimensions?.width ?? null,
+        imageHeight: dimensions?.height ?? null,
         nowIso: this.clock().toISOString(),
       });
     } catch (err) {
@@ -337,6 +362,8 @@ export class ItemsService {
     const updated = this.repository.update(id, {
       imageKind: null,
       imageValue: null,
+      imageWidth: null,
+      imageHeight: null,
       nowIso: this.clock().toISOString(),
     });
 
@@ -350,4 +377,54 @@ export class ItemsService {
 
     return toAdminItemDto(updated.item);
   }
+}
+
+export interface BackfillImageDimensionsOptions {
+  db: Database.Database;
+  uploadsDir: string;
+  logger: ItemsLogger;
+}
+
+export interface BackfillImageDimensionsResult {
+  scanned: number;
+  updated: number;
+  skipped: number;
+}
+
+// ADR 0003: idempotent startup backfill for legacy local uploads missing image_width/image_height.
+export async function backfillUploadImageDimensions(
+  options: BackfillImageDimensionsOptions,
+): Promise<BackfillImageDimensionsResult> {
+  // Backfill only reads and updates image dimensions; deleteById is never invoked.
+  const repository = new ItemsRepository(options.db, () => false);
+  const pending = repository.listUploadsMissingDimensions();
+
+  let updated = 0;
+  let skipped = 0;
+
+  for (const row of pending) {
+    try {
+      const file = await readUploadedImage(options.uploadsDir, row.imageValue);
+      const dimensions = parseImageDimensions(file.data);
+      if (dimensions === null) {
+        skipped += 1;
+        continue;
+      }
+      if (
+        repository.setImageDimensions(row.id, row.imageValue, dimensions.width, dimensions.height)
+      ) {
+        updated += 1;
+      } else {
+        skipped += 1;
+      }
+    } catch (err) {
+      skipped += 1;
+      options.logger.warn(
+        { err, itemId: row.id, filename: row.imageValue },
+        'Skipping image dimension backfill for unreadable upload',
+      );
+    }
+  }
+
+  return { scanned: pending.length, updated, skipped };
 }

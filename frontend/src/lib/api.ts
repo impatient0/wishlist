@@ -7,6 +7,8 @@ export interface MoneyDto {
 export interface ItemImageDto {
   kind: 'upload' | 'url';
   url: string;
+  width: number | null;
+  height: number | null;
 }
 
 export type ReservationStatus = 'available' | 'reserved_by_me' | 'reserved_by_other';

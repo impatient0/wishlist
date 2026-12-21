@@ -34,5 +34,11 @@ describe('deterministic rubber stamps (DESIGN.md §5.6)', () => {
       seenMasks.add(style.maskIndex);
     }
     expect(seenMasks.size).toBe(6);
+
+    const compact = getStampStyle('item-alpha', true);
+    expect(compact.dx).toBe(0);
+    expect(compact.dy).toBe(0);
+    expect(compact.rotationDeg).toBe(first.rotationDeg);
+    expect(compact.maskIndex).toBe(first.maskIndex);
   });
 });

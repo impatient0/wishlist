@@ -4,7 +4,7 @@ import {
   ALL_TAG,
   collectViewTags,
   countMyReservations,
-  indexAndFilterItems,
+  filterPublicItems,
   updateItemReservationStatus,
 } from './viewState';
 
@@ -49,22 +49,11 @@ describe('public view state helpers', () => {
     expect(collectViewTags(ITEMS)).toEqual(['desk', 'tech', 'дом', 'книги', 'кофе']);
   });
 
-  it('preserves stable 1-based catalog numbers across availability and tag filters', () => {
-    expect(indexAndFilterItems(ITEMS, 'available', ALL_TAG).map((x) => [x.catalogNumber, x.item.id])).toEqual([
-      [1, 'i1'],
-    ]);
-    expect(indexAndFilterItems(ITEMS, 'all', ALL_TAG).map((x) => [x.catalogNumber, x.item.id])).toEqual([
-      [1, 'i1'],
-      [2, 'i2'],
-      [3, 'i3'],
-    ]);
-    expect(indexAndFilterItems(ITEMS, 'mine', ALL_TAG).map((x) => [x.catalogNumber, x.item.id])).toEqual([
-      [3, 'i3'],
-    ]);
-    expect(indexAndFilterItems(ITEMS, 'all', 'tech').map((x) => [x.catalogNumber, x.item.id])).toEqual([
-      [1, 'i1'],
-      [3, 'i3'],
-    ]);
+  it('filters items by availability tab and rubric tag while preserving order', () => {
+    expect(filterPublicItems(ITEMS, 'available', ALL_TAG).map((x) => x.id)).toEqual(['i1']);
+    expect(filterPublicItems(ITEMS, 'all', ALL_TAG).map((x) => x.id)).toEqual(['i1', 'i2', 'i3']);
+    expect(filterPublicItems(ITEMS, 'mine', ALL_TAG).map((x) => x.id)).toEqual(['i3']);
+    expect(filterPublicItems(ITEMS, 'all', 'tech').map((x) => x.id)).toEqual(['i1', 'i3']);
   });
 
   it('counts and updates reservation statuses immutably', () => {

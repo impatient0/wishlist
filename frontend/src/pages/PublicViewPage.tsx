@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CatalogueSlipModal } from '../components/CatalogueSlipModal';
 import { ColophonFooter } from '../components/ColophonFooter';
 import { ItemEntry } from '../components/ItemEntry';
 import { LangToggle, ModeToggle } from '../components/LangModeToggles';
@@ -14,6 +15,11 @@ import {
   unreservePublicItem,
   type PublicViewResponse,
 } from '../lib/api';
+import {
+  getLogicalColumns,
+  packBroadsheet,
+  type LogicalColumns,
+} from '../lib/broadsheetPacker';
 import { copyToClipboard } from '../lib/clipboard';
 import { formatBudgetBounds, formatLongDate } from '../lib/format';
 import { getDictionary } from '../lib/i18n';
@@ -24,7 +30,7 @@ import {
   DISPLAY_CURRENCIES,
   collectViewTags,
   countMyReservations,
-  indexAndFilterItems,
+  filterPublicItems,
   updateItemReservationStatus,
   type AvailabilityFilter,
   type DisplayCurrency,
@@ -42,6 +48,20 @@ interface PublicViewPageProps {
 }
 
 type LoadState = 'loading' | 'ready' | 'notFound' | 'error';
+
+const COLUMN_BREAKPOINTS = [
+  '(min-width: 640px)',
+  '(min-width: 1024px)',
+  '(min-width: 1360px)',
+  '(min-width: 1680px)',
+] as const;
+
+function readCurrentLogicalColumns(): LogicalColumns {
+  if (typeof window === 'undefined') {
+    return 4;
+  }
+  return getLogicalColumns(window.innerWidth);
+}
 
 export function PublicViewPage({
   slug,
@@ -62,6 +82,8 @@ export function PublicViewPage({
   const [currency, setCurrency] = useState<DisplayCurrency>('ORIG');
   const [avail, setAvail] = useState<AvailabilityFilter>('available');
   const [selectedTag, setSelectedTag] = useState<string>(ALL_TAG);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [cols, setCols] = useState<LogicalColumns>(() => readCurrentLogicalColumns());
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [sessionCode, setSessionCode] = useState<string | null>(null);
   const [showSticker, setShowSticker] = useState(false);
@@ -80,6 +102,26 @@ export function PublicViewPage({
   useEffect(() => {
     document.title = data ? data.view.name : dict.edition;
   }, [data, dict.edition]);
+
+  // DESIGN.md §4: subscribe only to logical column breakpoint transitions so layout stays synced with zero resize chatter.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const queries = COLUMN_BREAKPOINTS.map((query) => window.matchMedia(query));
+    const handleChange = () => {
+      setCols(readCurrentLogicalColumns());
+    };
+    handleChange();
+    for (const mq of queries) {
+      mq.addEventListener('change', handleChange);
+    }
+    return () => {
+      for (const mq of queries) {
+        mq.removeEventListener('change', handleChange);
+      }
+    };
+  }, []);
 
   // ADR 0007: redeem #recover=<code> once on load (hash already stripped in main.tsx before first render).
   useEffect(() => {
@@ -210,7 +252,7 @@ export function PublicViewPage({
       if (result.recoveryCode) {
         setSessionCode(result.recoveryCode);
         setShowSticker(true);
-      } else if (avail === 'available') {
+      } else {
         onToast(dict.reservedToast);
       }
     } catch (err) {
@@ -301,8 +343,13 @@ export function PublicViewPage({
   const tags = useMemo(() => collectViewTags(allItems), [allItems]);
   const mineCount = useMemo(() => countMyReservations(allItems), [allItems]);
   const visibleItems = useMemo(
-    () => indexAndFilterItems(allItems, avail, selectedTag),
+    () => filterPublicItems(allItems, avail, selectedTag),
     [allItems, avail, selectedTag],
+  );
+  const packed = useMemo(() => packBroadsheet(visibleItems, cols, true), [visibleItems, cols]);
+  const selectedItem = useMemo(
+    () => (selectedItemId !== null ? (allItems.find((i) => i.id === selectedItemId) ?? null) : null),
+    [allItems, selectedItemId],
   );
 
   // Reset stale tag selection if a background reload removes the active tag.
@@ -355,7 +402,7 @@ export function PublicViewPage({
 
   if (loadState === 'loading' || data === null) {
     return (
-      <main className="page-shell">
+      <main className="page-shell page-shell-public">
         <div className="folio-strip">
           <span className="t-label t-ink2 pb-1">{formatLongDate(today, locale)}</span>
           <span className="t-label t-ink2 pb-1 folio-edition">{dict.edition}</span>
@@ -379,7 +426,7 @@ export function PublicViewPage({
   const showApproxInColophon = data.displayCurrency !== null;
 
   return (
-    <main className="page-shell">
+    <main className="page-shell page-shell-public">
       <header>
         <div className="folio-strip">
           <span className="t-label t-ink2 pb-1">{formatLongDate(today, locale)}</span>
@@ -404,7 +451,7 @@ export function PublicViewPage({
           <div className="sub-lang">
             <LangToggle locale={locale} onToggle={onToggleLocale} />
           </div>
-          <div className="sub-counter t-mono text-[13px] tracking-wide uppercase">
+          <div className="sub-counter t-mono">
             {budgetText ? (
               <>
                 <span className="font-bold">{budgetText}</span>
@@ -420,14 +467,9 @@ export function PublicViewPage({
         </div>
 
         {hasDescription ? (
-          <p
-            className="italic text-[17px] text-center py-4 mx-auto"
-            style={{ maxWidth: '72ch', textWrap: 'balance' }}
-          >
-            {data.view.description}
-          </p>
+          <p className="lede">{data.view.description}</p>
         ) : (
-          <div className="h-4" aria-hidden="true" />
+          <div className="h-3" aria-hidden="true" />
         )}
       </header>
 
@@ -521,27 +563,39 @@ export function PublicViewPage({
         </div>
       ) : null}
 
-      <section className="grid-ruled" aria-label={data.view.name}>
-        {visibleItems.length > 0 ? (
-          visibleItems.map(({ catalogNumber, item }) => (
+      <section
+        className="ad-grid-packed"
+        style={{ gridTemplateColumns: `repeat(${packed.subCols}, minmax(0, 1fr))` }}
+        aria-label={data.view.name}
+      >
+        {packed.placed.length > 0 ? (
+          packed.placed.map((placement) => (
             <ItemEntry
-              key={item.id}
-              catalogNumber={catalogNumber}
-              item={item}
+              key={placement.item.id}
+              placement={placement}
               locale={locale}
-              isPending={pendingIds.has(item.id)}
-              onReserve={(id) => void handleReserve(id)}
-              onUnreserve={(id) => void handleUnreserve(id)}
+              onSelect={(itemId) => setSelectedItemId(itemId)}
             />
           ))
         ) : (
-          <div className="entry col-span-full text-center t-ink2 py-10 italic">
+          <div className="empty-cell t-ink2">
             {avail === 'mine' ? dict.emptyMine : dict.empty}
           </div>
         )}
       </section>
 
       <ColophonFooter locale={locale} showApprox={showApproxInColophon} />
+
+      {selectedItem ? (
+        <CatalogueSlipModal
+          item={selectedItem}
+          locale={locale}
+          isPending={pendingIds.has(selectedItem.id)}
+          onClose={() => setSelectedItemId(null)}
+          onReserve={(id) => void handleReserve(id)}
+          onUnreserve={(id) => void handleUnreserve(id)}
+        />
+      ) : null}
 
       {modalOpen ? (
         <RecoveryModal

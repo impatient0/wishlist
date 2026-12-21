@@ -13,6 +13,8 @@ export interface ItemRecord {
   priceCurrency: string | null;
   imageKind: ItemImageKind | null;
   imageValue: string | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
   tags: string[];
   archivedAt: string | null;
   createdAt: string;
@@ -34,6 +36,8 @@ export interface CreateItemRecordInput {
   priceCurrency: string | null;
   imageKind: ItemImageKind | null;
   imageValue: string | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
   tags: string[];
   nowIso: string;
 }
@@ -46,8 +50,15 @@ export interface UpdateItemRecordInput {
   priceCurrency?: string | null;
   imageKind?: ItemImageKind | null;
   imageValue?: string | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
   tags?: string[];
   nowIso: string;
+}
+
+export interface UploadMissingDimensionsRow {
+  id: string;
+  imageValue: string;
 }
 
 export interface ImageChangeResult {
@@ -71,6 +82,8 @@ interface ItemRow {
   price_currency: string | null;
   image_kind: ItemImageKind | null;
   image_value: string | null;
+  image_width: number | null;
+  image_height: number | null;
   archived_at: string | null;
   created_at: string;
   updated_at: string;
@@ -89,7 +102,7 @@ interface TagRow {
 
 // Explicitly exclude any reservation or visitor join for owner spoiler protection (ADR 0004).
 const ITEM_COLUMNS =
-  'id, name, description, link, price_minor, price_currency, image_kind, image_value, archived_at, created_at, updated_at';
+  'id, name, description, link, price_minor, price_currency, image_kind, image_value, image_width, image_height, archived_at, created_at, updated_at';
 
 function assertPricePairing(priceMinor: number | null, priceCurrency: string | null): void {
   if ((priceMinor === null) !== (priceCurrency === null)) {
@@ -103,6 +116,30 @@ function assertPricePairing(priceMinor: number | null, priceCurrency: string | n
   }
 }
 
+// ADR 0003: image_width and image_height are paired positive integers persisted only on local uploads.
+function assertImageDimensionsPairing(
+  imageKind: ItemImageKind | null,
+  imageWidth: number | null,
+  imageHeight: number | null,
+): void {
+  if ((imageWidth === null) !== (imageHeight === null)) {
+    throw new ValidationError('imageWidth and imageHeight must both be set or both be null');
+  }
+  if (imageWidth !== null && imageHeight !== null) {
+    if (
+      !Number.isSafeInteger(imageWidth) ||
+      imageWidth <= 0 ||
+      !Number.isSafeInteger(imageHeight) ||
+      imageHeight <= 0
+    ) {
+      throw new ValidationError('imageWidth and imageHeight must be positive integers');
+    }
+    if (imageKind !== 'upload') {
+      throw new ValidationError('imageWidth and imageHeight may only be set for uploaded images');
+    }
+  }
+}
+
 function mapRow(row: ItemRow, tags: string[]): ItemRecord {
   return {
     id: row.id,
@@ -113,6 +150,8 @@ function mapRow(row: ItemRow, tags: string[]): ItemRecord {
     priceCurrency: row.price_currency,
     imageKind: row.image_kind,
     imageValue: row.image_value,
+    imageWidth: row.image_width,
+    imageHeight: row.image_height,
     tags,
     archivedAt: row.archived_at,
     createdAt: row.created_at,
@@ -225,14 +264,15 @@ export class ItemsRepository {
 
   create(input: CreateItemRecordInput): ItemRecord {
     assertPricePairing(input.priceMinor, input.priceCurrency);
+    assertImageDimensionsPairing(input.imageKind, input.imageWidth, input.imageHeight);
 
     const tx = this.db.transaction(() => {
       this.db
         .prepare(
           `INSERT INTO items (
              id, name, description, link, price_minor, price_currency,
-             image_kind, image_value, archived_at, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+             image_kind, image_value, image_width, image_height, archived_at, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
         )
         .run(
           input.id,
@@ -243,6 +283,8 @@ export class ItemsRepository {
           input.priceCurrency,
           input.imageKind,
           input.imageValue,
+          input.imageWidth,
+          input.imageHeight,
           input.nowIso,
           input.nowIso,
         );
@@ -261,6 +303,8 @@ export class ItemsRepository {
       priceCurrency: input.priceCurrency,
       imageKind: input.imageKind,
       imageValue: input.imageValue,
+      imageWidth: input.imageWidth,
+      imageHeight: input.imageHeight,
       tags: [...input.tags],
       archivedAt: null,
       createdAt: input.nowIso,
@@ -286,14 +330,18 @@ export class ItemsRepository {
         input.priceCurrency !== undefined ? input.priceCurrency : existing.price_currency;
       const imageKind = input.imageKind !== undefined ? input.imageKind : existing.image_kind;
       const imageValue = input.imageValue !== undefined ? input.imageValue : existing.image_value;
+      const imageWidth = input.imageWidth !== undefined ? input.imageWidth : existing.image_width;
+      const imageHeight =
+        input.imageHeight !== undefined ? input.imageHeight : existing.image_height;
 
       assertPricePairing(priceMinor, priceCurrency);
+      assertImageDimensionsPairing(imageKind, imageWidth, imageHeight);
 
       this.db
         .prepare(
           `UPDATE items
            SET name = ?, description = ?, link = ?, price_minor = ?, price_currency = ?,
-               image_kind = ?, image_value = ?, updated_at = ?
+               image_kind = ?, image_value = ?, image_width = ?, image_height = ?, updated_at = ?
            WHERE id = ?`,
         )
         .run(
@@ -304,6 +352,8 @@ export class ItemsRepository {
           priceCurrency,
           imageKind,
           imageValue,
+          imageWidth,
+          imageHeight,
           input.nowIso,
           id,
         );
@@ -327,6 +377,8 @@ export class ItemsRepository {
           priceCurrency,
           imageKind,
           imageValue,
+          imageWidth,
+          imageHeight,
           tags,
           archivedAt: existing.archived_at,
           createdAt: existing.created_at,
@@ -338,6 +390,37 @@ export class ItemsRepository {
     });
 
     return tx();
+  }
+
+  // ADR 0003: list uploaded items whose pixel dimensions have not yet been backfilled.
+  listUploadsMissingDimensions(): UploadMissingDimensionsRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, image_value
+         FROM items
+         WHERE image_kind = 'upload'
+           AND image_value IS NOT NULL
+           AND (image_width IS NULL OR image_height IS NULL)
+         ORDER BY created_at DESC, id ASC`,
+      )
+      .all() as Array<{ id: string; image_value: string }>;
+    return rows.map((row) => ({ id: row.id, imageValue: row.image_value }));
+  }
+
+  // ADR 0003: idempotently populate image_width/image_height for a legacy upload without altering updated_at.
+  setImageDimensions(id: string, imageValue: string, width: number, height: number): boolean {
+    assertImageDimensionsPairing('upload', width, height);
+    const result = this.db
+      .prepare(
+        `UPDATE items
+         SET image_width = ?, image_height = ?
+         WHERE id = ?
+           AND image_kind = 'upload'
+           AND image_value = ?
+           AND (image_width IS NULL OR image_height IS NULL)`,
+      )
+      .run(width, height, id, imageValue);
+    return result.changes > 0;
   }
 
   archive(id: string, nowIso: string): ItemRecord | null {

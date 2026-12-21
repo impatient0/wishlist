@@ -10,6 +10,8 @@ export interface MoneyDto {
 export interface ItemImageDto {
   kind: 'upload' | 'url';
   url: string;
+  width: number | null;
+  height: number | null;
 }
 
 // AdminItem wire DTO — NEVER includes reservation status or visitor data (ADR 0004).
@@ -69,13 +71,16 @@ export const moneySchema = {
   },
 } as const;
 
+// ADR 0003 & ADR 0006: width and height are nullable positive integers persisted on local uploads.
 export const itemImageSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['kind', 'url'],
+  required: ['kind', 'url', 'width', 'height'],
   properties: {
     kind: { type: 'string', enum: ['upload', 'url'] },
     url: { type: 'string', minLength: 1 },
+    width: { type: ['integer', 'null'], minimum: 1 },
+    height: { type: ['integer', 'null'], minimum: 1 },
   },
 } as const;
 

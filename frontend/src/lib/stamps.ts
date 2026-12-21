@@ -60,12 +60,13 @@ export const STAMP_MASKS: readonly string[] = Array.from({ length: 6 }, (_, vari
   buildMaskSvgDataUri(variant),
 );
 
-export function getStampStyle(itemId: string): StampStyle {
+// DESIGN.md §5.6: deterministic jitter; compact plate stamps use 0 translation so they stay centred on photo plates.
+export function getStampStyle(itemId: string, compact = false): StampStyle {
   const h = hashString(`${itemId}:stamp`);
   const sign = h & 1 ? 1 : -1;
   const rotationDeg = Number((sign * (2.6 + ((h >>> 1) % 52) / 10)).toFixed(1));
-  const dx = ((h >>> 8) % 29) - 14;
-  const dy = ((h >>> 14) % 9) - 4;
+  const dx = compact ? 0 : ((h >>> 8) % 29) - 14;
+  const dy = compact ? 0 : ((h >>> 14) % 9) - 4;
   const maskIndex = h % STAMP_MASKS.length;
   const maskImage = STAMP_MASKS[maskIndex] ?? STAMP_MASKS[0]!;
 
