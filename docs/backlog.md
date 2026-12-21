@@ -11,16 +11,7 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- **Layer 2b — Frontend safe-trim packing, focal `object-position`, & matched-matte `contain` (`feature/smart-photo-matte`)**
-  - **Core files:**
-    `frontend/src/lib/broadsheetPacker.ts`, `frontend/src/components/ItemEntry.tsx`, `frontend/src/styles/app.css`.
-  - **Spec & Human Gates:**
-    Visual behavior explicitly authorized in [DESIGN.md §4](DESIGN.md#4-grid-rules-and-layout) and [DESIGN.md §5.4](DESIGN.md#54-photo-treatment).
-    Consume `image.contentBox` to compute safe crop bounds `[minSafeAR, maxSafeAR]` in the packer and set `object-position` to the foreground center;
-    when `image.bgColor !== null` and `cover` would still clip the foreground `contentBox`, render `object-fit: contain` inside an inner media backdrop painted with `image.bgColor` (applying desktop hover greyscale to the inner media wrapper while keeping `.plate-stamp-wrap` outside it);
-    clean up unused `classifyItemAspect` export from `frontend/src/lib/broadsheetPacker.ts` if no longer referenced in production.
-  - **Verification:**
-    `cd frontend && npm run typecheck && npm test && npm run lint:design && npm run build`
+- None currently queued.
 
 ## Ready, unblocked
 <!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
