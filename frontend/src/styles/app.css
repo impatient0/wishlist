@@ -855,6 +855,39 @@ html[data-mode='dark'] .ad-card.pol-ink {
   margin-top: 7px;
 }
 
+/* Desktop 1.5×1 top-plate stacked mode for wide/landscape photos (DESIGN.md §4 & §5.2). */
+.ad-w3-stacked .ad-title {
+  margin-top: 6px;
+}
+
+.ad-w3-stacked .ad-desc {
+  -webkit-line-clamp: 2;
+  margin-top: 4px;
+}
+
+.ad-w3-stacked .ad-footer {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding-top: 6px;
+}
+
+.ad-w3-stacked .price-wrap {
+  min-width: 0;
+}
+
+.ad-w3-stacked .price-flanked {
+  flex: 1 1 auto;
+  width: auto;
+  padding-top: 0;
+}
+
+.ad-w3-stacked .ad-host-row {
+  min-width: 0;
+}
+
 /* Tall vertical compositions: 1×1.5 (ad-h3) and 1×2 (ad-h4) */
 .ad-h3 .ad-title {
   font-family: var(--f-body);

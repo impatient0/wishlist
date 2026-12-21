@@ -70,7 +70,7 @@ function renderPriceCallout(
 
 // DESIGN.md §5.2, §5.4 & §5.6: modular vintage broadsheet display-ad card opening the Catalogue Slip modal.
 export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
-  const { item, x, y, w, h } = placement;
+  const { item, x, y, w, h, layoutVariant } = placement;
   const dict = getDictionary(locale);
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
 
@@ -83,9 +83,12 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
 
   const imageUrl = item.image?.url ?? null;
   const showPhotoImg = imageUrl !== null && brokenUrl !== imageUrl;
+  const isW3Stacked = recipe.hasPhoto && w === 3 && layoutVariant === 'stacked';
+  const isW3Split = recipe.hasPhoto && w === 3 && layoutVariant === 'split';
 
   const sizeClass = [
     w === 3 ? 'ad-w3' : w === 4 ? 'ad-w4' : '',
+    isW3Stacked ? 'ad-w3-stacked' : isW3Split ? 'ad-w3-split' : '',
     h === 3 ? 'ad-h3' : h === 4 ? 'ad-h4' : '',
   ]
     .filter(Boolean)
@@ -161,8 +164,8 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
         </div>
       </>
     );
-  } else if (w >= 3) {
-    // Horizontal Split Banner (1.5×1 or 2×1 on desktop)
+  } else if (w >= 3 && layoutVariant === 'split') {
+    // Horizontal Split Banner (1.5×1 portrait split or 2×1 on desktop; DESIGN.md §5.2)
     cardContent = (
       <>
         {recipe.ribbon ? headerBand : null}
@@ -185,6 +188,24 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
               ) : null}
             </div>
           </div>
+        </div>
+      </>
+    );
+  } else if (isW3Stacked) {
+    // Top-Plate Stacked Wide Card (1.5×1 landscape mode on desktop; DESIGN.md §4 & §5.2)
+    cardContent = (
+      <>
+        {headerBand}
+        {photoPlate}
+        <h3 className="ad-title dim">{item.name}</h3>
+        {description.length > 0 ? <p className="ad-desc">{description}</p> : null}
+        <div className="ad-footer">
+          {renderPriceCallout(item, recipe.priceStyle, false, locale, dict.anyBudget)}
+          {shopLink && !recipe.ribbon ? (
+            <div className="ad-host-row">
+              <span className="ad-host-text">{shopLink.host} ↗</span>
+            </div>
+          ) : null}
         </div>
       </>
     );

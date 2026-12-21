@@ -3,6 +3,7 @@ import type { PublicItemDto } from './api';
 import {
   classifyItemAspect,
   deriveAdVisualRecipe,
+  estimatePlateAspectRatio,
   getLogicalColumns,
   packBroadsheet,
   type LogicalColumns,
@@ -228,6 +229,15 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
         label: 'all-no-photo',
         build: (i) => makeItem({ id: `np-${i}`, image: null, description: 'Typographic notice' }),
       },
+      {
+        label: 'all-external-unmeasured',
+        build: (i) =>
+          makeItem({
+            id: `ext-${i}`,
+            image: { kind: 'url', url: `https://example.com/e-${i}.jpg`, width: null, height: null },
+            description: 'External unmeasured gift photo.',
+          }),
+      },
     ];
 
     for (const cohort of cohorts) {
@@ -248,14 +258,220 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
   });
 
   it('uses natural left-aligned placement without full-sheet stretching for tiny N < cols views', () => {
-    const items = [makeItem({ id: 'solo-1' }), makeItem({ id: 'solo-2' })];
-    const res = packBroadsheet(items, 5, true);
-    rasterizeAndVerify(res, 2);
-    expect(res.placed[0]?.x).toBe(0);
-    expect(res.placed[0]?.w).toBe(2);
-    expect(res.placed[1]?.x).toBe(2);
-    expect(res.placed[1]?.w).toBe(2);
-    expect(res.maxH).toBe(2);
+    const typoItems = [
+      makeItem({ id: 'solo-typo-1', image: null }),
+      makeItem({ id: 'solo-typo-2', image: null }),
+    ];
+    const typoRes = packBroadsheet(typoItems, 5, true);
+    rasterizeAndVerify(typoRes, 2);
+    expect(typoRes.placed[0]?.x).toBe(0);
+    expect(typoRes.placed[0]?.w).toBe(2);
+    expect(typoRes.placed[1]?.x).toBe(2);
+    expect(typoRes.placed[1]?.w).toBe(2);
+    expect(typoRes.maxH).toBe(2);
+
+    const photoItems = [makeItem({ id: 'solo-sq-1' }), makeItem({ id: 'solo-sq-2' })];
+    const photoRes = packBroadsheet(photoItems, 5, true);
+    rasterizeAndVerify(photoRes, 2);
+    expect(photoRes.placed[0]?.x).toBe(0);
+    expect(photoRes.bottomGapArea).toBeGreaterThan(0);
+    expect(photoRes.placed.reduce((sum, p) => sum + p.w, 0)).toBeLessThan(photoRes.subCols);
+  });
+
+  it('models rendered .ad-plate aspect ratios across breakpoints and layout variants (DESIGN.md §4 & §5.2)', () => {
+    const sample = makeItem({
+      id: 'plate-sample',
+      name: 'Ceramic Pour-Over Kettle',
+      description: 'Matte stoneware kettle with gooseneck spout for slow morning brewing.',
+      link: 'https://shop.example/kettle',
+    });
+
+    for (const cols of [3, 4, 5, 6] as const) {
+      const split3x2 = estimatePlateAspectRatio(sample, cols, 3, 2, 'split');
+      const stacked3x2 = estimatePlateAspectRatio(sample, cols, 3, 2, 'stacked');
+      const split4x2 = estimatePlateAspectRatio(sample, cols, 4, 2, 'split');
+      const stacked2x3 = estimatePlateAspectRatio(sample, cols, 2, 3, 'stacked');
+      const stacked2x4 = estimatePlateAspectRatio(sample, cols, 2, 4, 'stacked');
+      const stacked2x2 = estimatePlateAspectRatio(sample, cols, 2, 2, 'stacked');
+
+      expect(split3x2).toBeGreaterThan(0.5);
+      expect(split3x2).toBeLessThan(0.75);
+      expect(stacked3x2).toBeGreaterThan(1.9);
+      expect(stacked3x2).toBeLessThan(2.6);
+      expect(split4x2).toBeGreaterThan(0.78);
+      expect(split4x2).toBeLessThan(1.06);
+      expect(stacked2x3).toBeGreaterThan(0.72);
+      expect(stacked2x3).toBeLessThan(1.1);
+      expect(stacked2x4).toBeGreaterThan(0.45);
+      expect(stacked2x4).toBeLessThan(0.73);
+      expect(stacked2x2).toBeGreaterThan(1.4);
+      expect(stacked2x2).toBeLessThan(2.1);
+    }
+
+    const mobile2x2 = estimatePlateAspectRatio(sample, 2, 2, 2, 'stacked');
+    const mobile2x3 = estimatePlateAspectRatio(sample, 2, 2, 3, 'stacked');
+    expect(mobile2x2).toBeGreaterThan(mobile2x3);
+    expect(mobile2x3).toBeGreaterThan(0.55);
+    expect(mobile2x3).toBeLessThan(0.85);
+  });
+
+  it('routes wide, tall, square, unmeasured external, and photo-less items to matching .ad-plate slots', () => {
+    const desc = 'Detailed product description kept concise for editorial balance.';
+    const wide = makeItem({
+      id: 'wide-1',
+      description: desc,
+      image: { kind: 'upload', url: '/u/w1.png', width: 1920, height: 960 },
+    });
+    const tall = makeItem({
+      id: 'tall-1',
+      description: desc,
+      image: { kind: 'upload', url: '/u/t1.png', width: 600, height: 1000 },
+    });
+    const square = makeItem({
+      id: 'sq-1',
+      description: desc,
+      image: { kind: 'upload', url: '/u/s1.png', width: 1000, height: 1000 },
+    });
+    const external = makeItem({
+      id: 'ext-1',
+      description: desc,
+      image: { kind: 'url', url: 'https://example.com/item.jpg', width: null, height: null },
+    });
+    const noPhoto = makeItem({
+      id: 'np-1',
+      image: null,
+      description: 'Long editorial note without any photo attached to verify compact 1x1 placement. '.repeat(2),
+    });
+
+    for (const cols of [3, 4, 5, 6] as const) {
+      const wideRes = packBroadsheet([wide], cols, true);
+      const wideP = wideRes.placed[0]!;
+      expect(wideP.layoutVariant).toBe('stacked');
+      expect((wideP.w === 3 && wideP.h === 2) || (wideP.w === 2 && wideP.h === 2)).toBe(true);
+
+      const tallRes = packBroadsheet([tall], cols, true);
+      const tallP = tallRes.placed[0]!;
+      expect(
+        (tallP.w === 3 && tallP.h === 2 && tallP.layoutVariant === 'split') ||
+          (tallP.w === 2 && tallP.h === 4),
+      ).toBe(true);
+
+      const sqRes = packBroadsheet([square], cols, true);
+      const sqP = sqRes.placed[0]!;
+      expect((sqP.w === 2 && sqP.h === 3) || (sqP.w === 4 && sqP.h === 2)).toBe(true);
+
+      const extRes = packBroadsheet([external], cols, true);
+      const extP = extRes.placed[0]!;
+      expect((extP.w === 2 && extP.h === 3) || (extP.w === 4 && extP.h === 2)).toBe(true);
+      expect(extP.w === 3 && extP.layoutVariant === 'split').toBe(false);
+
+      const npRes = packBroadsheet([noPhoto], cols, true);
+      const npP = npRes.placed[0]!;
+      expect(npP.w).toBe(2);
+      expect(npP.h).toBe(2);
+    }
+
+    // Mobile chooses h=2 for wide/photo-less and h=3 for tall portrait items.
+    const mobileRes = packBroadsheet([wide, tall, noPhoto], 2, false);
+    const byId = new Map(mobileRes.placed.map((p) => [p.item.id, p]));
+    expect(byId.get('wide-1')?.h).toBe(2);
+    expect(byId.get('tall-1')?.h).toBe(3);
+    expect(byId.get('np-1')?.h).toBe(2);
+  });
+
+  it('swaps portrait and wide items in a mixed 10-item 6-column catalog instead of putting wide items into split 3x2 slots', () => {
+    const desc = 'Concise gift note for mixed 6-column broadsheet packing.';
+    const items: PublicItemDto[] = [
+      makeItem({ id: 'w-a', description: desc, image: { kind: 'upload', url: '/u/wa.png', width: 1920, height: 960 } }),
+      makeItem({ id: 'w-b', description: desc, image: { kind: 'upload', url: '/u/wb.png', width: 1800, height: 900 } }),
+      makeItem({ id: 'w-c', description: desc, image: { kind: 'upload', url: '/u/wc.png', width: 2000, height: 1000 } }),
+      makeItem({ id: 'ext-a', description: desc, image: { kind: 'url', url: 'https://example.com/a.jpg', width: null, height: null } }),
+      makeItem({ id: 't-a', description: desc, image: { kind: 'upload', url: '/u/ta.png', width: 600, height: 1000 } }),
+      makeItem({ id: 't-b', description: desc, image: { kind: 'upload', url: '/u/tb.png', width: 620, height: 1000 } }),
+      makeItem({ id: 'sq-a', description: desc, image: { kind: 'upload', url: '/u/sa.png', width: 1000, height: 1000 } }),
+      makeItem({ id: 'sq-b', description: desc, image: { kind: 'upload', url: '/u/sb.png', width: 950, height: 950 } }),
+      makeItem({ id: 'np-a', image: null, description: 'Typographic gift voucher.' }),
+      makeItem({ id: 't-c', description: desc, image: { kind: 'upload', url: '/u/tc.png', width: 580, height: 1000 } }),
+    ];
+
+    const res = packBroadsheet(items, 6, true);
+    const { bottomGapArea } = rasterizeAndVerify(res, items.length);
+    expect(bottomGapArea).toBe(0);
+
+    let portraitInPortraitSlot = 0;
+    let wideInLandscapeSlot = 0;
+    for (const p of res.placed) {
+      if (p.item.id.startsWith('w-')) {
+        expect(p.w === 3 && p.layoutVariant === 'split', `${p.item.id} in 3x2 split`).toBe(false);
+        if ((p.w === 3 && p.layoutVariant === 'stacked') || (p.w === 2 && p.h === 2)) {
+          wideInLandscapeSlot += 1;
+        }
+      }
+      if (p.item.id.startsWith('t-')) {
+        expect(p.w === 3 && p.layoutVariant === 'stacked', `${p.item.id} in 3x2 stacked`).toBe(false);
+        const slotAR = estimatePlateAspectRatio(p.item, 6, p.w, p.h, p.layoutVariant);
+        if (
+          (p.w === 3 && p.layoutVariant === 'split') ||
+          (p.w === 2 && (p.h === 4 || p.h === 3) && slotAR < 0.9)
+        ) {
+          portraitInPortraitSlot += 1;
+        }
+      }
+      if (p.item.id.startsWith('ext-')) {
+        expect(p.w === 3 && p.layoutVariant === 'split', `${p.item.id} in 3x2 split`).toBe(false);
+      }
+    }
+
+    expect(wideInLandscapeSlot).toBe(3);
+    expect(portraitInPortraitSlot).toBe(3);
+    // At least one portrait item swaps ahead of ext-a into the row-0 3x2 split slot.
+    expect(res.placed.some((p) => p.item.id.startsWith('t-') && p.w === 3 && p.layoutVariant === 'split')).toBe(
+      true,
+    );
+  });
+
+  it('applies soft anti-banding on similar-cost homogeneous catalogs without breaking straight-bottom invariants', () => {
+    const withDesc = Array.from({ length: 12 }, (_, i) =>
+      makeItem({
+        id: `band-sq-${i}`,
+        description: 'Detailed product description kept concise for editorial balance.',
+        image: { kind: 'upload', url: `/u/bs-${i}.png`, width: 1000, height: 1000 },
+      }),
+    );
+
+    const res = packBroadsheet(withDesc, 6, true);
+    const { bottomGapArea } = rasterizeAndVerify(res, withDesc.length);
+    expect(bottomGapArea).toBe(0);
+
+    const maxConsecutiveRunOnRow0 = (packed: PackResult): number => {
+      const row0 = packed.placed.filter((p) => p.y === 0).sort((a, b) => a.x - b.x);
+      let maxRun = 1;
+      let curRun = 1;
+      for (let i = 1; i < row0.length; i += 1) {
+        const prev = row0[i - 1]!;
+        const cur = row0[i]!;
+        if (prev.x + prev.w === cur.x && prev.w === cur.w && prev.h === cur.h) {
+          curRun += 1;
+          maxRun = Math.max(maxRun, curRun);
+        } else {
+          curRun = 1;
+        }
+      }
+      return maxRun;
+    };
+
+    expect(maxConsecutiveRunOnRow0(res)).toBeLessThan(3);
+
+    const noDesc = Array.from({ length: 12 }, (_, i) =>
+      makeItem({
+        id: `band-nod-${i}`,
+        description: '',
+        image: { kind: 'upload', url: `/u/bn-${i}.png`, width: 1000, height: 1000 },
+      }),
+    );
+    const naturalRes = packBroadsheet(noDesc, 6, false);
+    rasterizeAndVerify(naturalRes, noDesc.length);
+    expect(maxConsecutiveRunOnRow0(naturalRes)).toBeLessThan(3);
   });
 
   it('handles empty item lists cleanly', () => {
