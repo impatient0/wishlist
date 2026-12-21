@@ -50,7 +50,7 @@ export function AdminLoginView({
       } else if (err instanceof ApiError && err.status === 401) {
         setError(dict.adminAuthInvalid);
       } else {
-        setError(`☞ ${dict.actionFailed}`);
+        setError(dict.actionFailed);
       }
     } finally {
       setSubmitting(false);
@@ -100,7 +100,7 @@ export function AdminLoginView({
 
           {displayError ? (
             <p className="t-verm text-[14px] mt-2" role="alert">
-              {displayError}
+              ☞ {displayError}
             </p>
           ) : null}
 

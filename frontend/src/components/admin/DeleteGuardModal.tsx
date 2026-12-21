@@ -40,7 +40,7 @@ export function DeleteGuardModal({
 
       {error ? (
         <p className="t-verm text-[14px] mt-3" role="alert">
-          {error}
+          ☞ {error}
         </p>
       ) : null}
 

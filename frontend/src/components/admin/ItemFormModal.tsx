@@ -216,9 +216,7 @@ export function ItemFormModal({
         onUnauthorized();
         return;
       }
-      setSubmitError(
-        err instanceof ApiError ? `☞ ${err.message}` : `☞ ${dict.actionFailed}`,
-      );
+      setSubmitError(err instanceof ApiError ? err.message : dict.actionFailed);
       return;
     }
 
@@ -305,7 +303,7 @@ export function ItemFormModal({
             />
             {nameError ? (
               <p className="t-verm text-[13px] mt-1" role="alert">
-                {nameError}
+                ☞ {nameError}
               </p>
             ) : null}
           </div>
@@ -327,7 +325,7 @@ export function ItemFormModal({
             />
             {descError ? (
               <p className="t-verm text-[13px] mt-1" role="alert">
-                {descError}
+                ☞ {descError}
               </p>
             ) : null}
           </div>
@@ -351,7 +349,7 @@ export function ItemFormModal({
             />
             {linkError ? (
               <p className="t-verm text-[13px] mt-1" role="alert">
-                {linkError}
+                ☞ {linkError}
               </p>
             ) : null}
           </div>
@@ -377,7 +375,7 @@ export function ItemFormModal({
               />
               {priceError ? (
                 <p className="t-verm text-[13px] mt-1" role="alert">
-                  {priceError}
+                  ☞ {priceError}
                 </p>
               ) : null}
             </div>
@@ -410,7 +408,7 @@ export function ItemFormModal({
               </div>
               {currencyError ? (
                 <p className="t-verm text-[13px] mt-1" role="alert">
-                  {currencyError}
+                  ☞ {currencyError}
                 </p>
               ) : null}
             </div>
@@ -440,7 +438,7 @@ export function ItemFormModal({
             ) : null}
             {tagsError ? (
               <p className="t-verm text-[13px] mt-1" role="alert">
-                {tagsError}
+                ☞ {tagsError}
               </p>
             ) : null}
           </div>
@@ -554,7 +552,7 @@ export function ItemFormModal({
                 />
                 {urlError ? (
                   <p className="t-verm text-[13px]" role="alert">
-                    {urlError}
+                    ☞ {urlError}
                   </p>
                 ) : null}
                 {trimmedImageUrl.length > 0 && urlPreviewBroken !== trimmedImageUrl ? (
@@ -591,14 +589,14 @@ export function ItemFormModal({
 
             {imageError ? (
               <p className="t-verm text-[13px] mt-2" role="alert">
-                {imageError}
+                ☞ {imageError}
               </p>
             ) : null}
           </div>
 
           {submitError ? (
             <p className="t-verm text-[14px]" role="alert">
-              {submitError}
+              ☞ {submitError}
             </p>
           ) : null}
 

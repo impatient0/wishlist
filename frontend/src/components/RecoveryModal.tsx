@@ -124,7 +124,7 @@ export function RecoveryModal({
             />
             {formError ? (
               <p className="t-verm text-[14px] mt-2" role="alert">
-                {formError}
+                ☞ {formError}
               </p>
             ) : null}
             <button type="submit" className="btn btn-primary w-full mt-4" disabled={submitting}>
@@ -160,7 +160,7 @@ export function RecoveryModal({
             )}
             {rotateError ? (
               <p className="t-verm text-[14px] mt-3" role="alert">
-                {rotateError}
+                ☞ {rotateError}
               </p>
             ) : null}
             <button

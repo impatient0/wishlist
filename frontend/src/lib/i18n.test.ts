@@ -34,4 +34,18 @@ describe('localization dictionary', () => {
       expect(combined).not.toMatch(/open\.er-api|cbr|x-robots|referrer-policy|fxupdatedat/);
     }
   });
+
+  it('stores bare error copy without leading ☞ prefixes in both locales', () => {
+    for (const locale of ['ru', 'en'] as const) {
+      const dict = getDictionary(locale);
+      for (const [key, value] of Object.entries(dict)) {
+        if (typeof value === 'string') {
+          expect(value, `${locale}.${key}`).not.toMatch(/^\s*☞/);
+        }
+      }
+      expect(dict.adminViewPreviewMissingFx('EUR'), `${locale}.adminViewPreviewMissingFx`).not.toMatch(
+        /^\s*☞/,
+      );
+    }
+  });
 });

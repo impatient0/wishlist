@@ -214,7 +214,7 @@ export function AdminPage({
         return;
       }
       setCatalogError(dictRef.current.adminRefreshFailed);
-      onToast(dictRef.current.adminRefreshFailed.replace(/^☞\s*/, '').toUpperCase());
+      onToast(dictRef.current.adminRefreshFailed.toUpperCase());
     }
   }, [handleUnauthorized, onToast]);
 
@@ -261,7 +261,7 @@ export function AdminPage({
           handleUnauthorized();
           return;
         }
-        setLedgerError(`☞ ${dictRef.current.actionFailed}`);
+        setLedgerError(dictRef.current.actionFailed);
       }
     })();
 
@@ -321,7 +321,7 @@ export function AdminPage({
       if (err instanceof ApiError && err.status === 503) {
         setFxError(dictRef.current.adminFxUnavailable);
       } else {
-        setFxError(`☞ ${dictRef.current.actionFailed}`);
+        setFxError(dictRef.current.actionFailed);
       }
     } finally {
       setFxRefreshing(false);
@@ -407,7 +407,7 @@ export function AdminPage({
         handleUnauthorized();
         return;
       }
-      setGuardError(`☞ ${dictRef.current.actionFailed}`);
+      setGuardError(dictRef.current.actionFailed);
     } finally {
       setGuardPending(false);
     }
@@ -430,7 +430,7 @@ export function AdminPage({
         handleUnauthorized();
         return;
       }
-      setGuardError(`☞ ${dictRef.current.actionFailed}`);
+      setGuardError(dictRef.current.actionFailed);
     } finally {
       setGuardPending(false);
     }
@@ -484,7 +484,7 @@ export function AdminPage({
         handleUnauthorized();
         return;
       }
-      setDeleteViewError(`☞ ${dictRef.current.actionFailed}`);
+      setDeleteViewError(dictRef.current.actionFailed);
     } finally {
       setDeleteViewPending(false);
     }
@@ -526,7 +526,7 @@ export function AdminPage({
         <div className="oxford" />
         <section className="admin-login-box text-center">
           <p className="t-verm text-[15px] mb-5" role="alert">
-            {dict.adminSessionCheckError}
+            ☞ {dict.adminSessionCheckError}
           </p>
           <button
             type="button"
@@ -621,7 +621,7 @@ export function AdminPage({
           className="flex flex-wrap items-center justify-between gap-2 pt-3"
           role="alert"
         >
-          <p className="t-verm text-[14px]">{catalogError}</p>
+          <p className="t-verm text-[14px]">☞ {catalogError}</p>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
