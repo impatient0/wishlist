@@ -239,7 +239,7 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
 
 export function fetchPublicView(
   slug: string,
-  currency?: string | null,
+  currency: string | null,
 ): Promise<PublicViewResponse> {
   const query = currency ? `?currency=${encodeURIComponent(currency)}` : '';
   return requestJson<PublicViewResponse>(`/api/public/views/${encodeURIComponent(slug)}${query}`, {

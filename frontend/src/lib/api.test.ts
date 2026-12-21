@@ -40,7 +40,7 @@ describe('fetchPublicView', () => {
     expect('signal' in (init ?? {})).toBe(false);
   });
 
-  it('omits the currency query parameter when currency is null or undefined', async () => {
+  it('omits the currency query parameter when currency is null', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => {
       return new Response(JSON.stringify({}), {
         status: 200,
@@ -50,13 +50,9 @@ describe('fetchPublicView', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await fetchPublicView('abc123', null);
-    await fetchPublicView('abc123');
 
-    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/public/views/abc123', {
-      method: 'GET',
-      credentials: 'same-origin',
-    });
-    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/public/views/abc123', {
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('/api/public/views/abc123', {
       method: 'GET',
       credentials: 'same-origin',
     });

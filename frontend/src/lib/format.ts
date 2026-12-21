@@ -58,10 +58,6 @@ export function formatItemNumber(index: number): string {
   return `№\u00A0${String(index).padStart(2, '0')}`;
 }
 
-export function quote(text: string, locale: Locale): string {
-  return locale === 'ru' ? `«${text}»` : `“${text}”`;
-}
-
 export function extractSafeShopLink(rawUrl: string | null): { href: string; host: string } | null {
   if (!rawUrl) {
     return null;
