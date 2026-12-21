@@ -12,6 +12,7 @@ import { sha256Hex } from '../src/lib/tokens.js';
 import { OWNER_SESSION_COOKIE_NAME } from '../src/modules/auth/service.js';
 import { MAX_IMAGE_BYTES, UPLOAD_FILENAME_PATTERN } from '../src/modules/items/images.js';
 import { ItemsRepository } from '../src/modules/items/repository.js';
+import { ItemsService } from '../src/modules/items/service.js';
 import { buildServer } from '../src/server.js';
 
 const TEST_PASSWORD = 'correct-horse-battery-staple';
@@ -416,9 +417,14 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
     assert.equal(badDeleteQuery.statusCode, 400);
     assert.equal(badDeleteQuery.json().error.code, 'VALIDATION_ERROR');
 
-    // Direct repository check: mismatched price_minor / price_currency rejected.
+    // Direct service check: lowercase currency rejected outside HTTP schema validation.
+    const itemsService = new ItemsService({
+      repository: new ItemsRepository(db, () => false),
+      clock: clock.now,
+      uploadsDir,
+    });
     assert.throws(() => {
-      app.itemsService.createItem({
+      itemsService.createItem({
         name: 'Valid',
         price: { amount: 10, currency: 'eur' },
       });

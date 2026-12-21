@@ -17,12 +17,6 @@ import {
 } from './schemas.js';
 import type { ViewsService } from './service.js';
 
-declare module 'fastify' {
-  interface FastifyInstance {
-    viewsService: ViewsService;
-  }
-}
-
 export interface ViewRoutesOptions {
   viewsService: ViewsService;
 }

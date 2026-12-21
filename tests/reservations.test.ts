@@ -141,8 +141,8 @@ describe('no-account visitor reservations and cross-browser recovery', () => {
   beforeEach(async () => {
     tempDir = mkdtempSync(path.join(os.tmpdir(), 'wishlist-reservations-test-'));
     db = openDatabase(':memory:');
-    runMigrations(db);
     clock = createMutableClock('2026-12-20T12:00:00.000Z');
+    runMigrations(db, { clock: clock.now });
     config = loadConfig({
       NODE_ENV: 'test',
       DATA_DIR: tempDir,
@@ -349,7 +349,7 @@ describe('no-account visitor reservations and cross-browser recovery', () => {
 
   it('sets Secure attribute on visitor_session cookie in production mode for both reserve and recover', async () => {
     const prodDb = openDatabase(':memory:');
-    runMigrations(prodDb);
+    runMigrations(prodDb, { clock: clock.now });
     const prodConfig = loadConfig({
       NODE_ENV: 'production',
       DATA_DIR: tempDir,

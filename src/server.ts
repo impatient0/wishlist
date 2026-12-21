@@ -12,7 +12,7 @@ import Fastify, {
   type FastifyRequest,
 } from 'fastify';
 import type { AppConfig } from './config.js';
-import { systemClock, type Clock } from './lib/clock.js';
+import type { Clock } from './lib/clock.js';
 import { AppError, RateLimitedError } from './lib/errors.js';
 import { createRequireOwnerAuth } from './modules/auth/middleware.js';
 import { AuthRepository } from './modules/auth/repository.js';
@@ -43,9 +43,8 @@ import { ViewsService } from './modules/views/service.js';
 
 export interface ServerOptions {
   config: AppConfig;
-  // Passed into domain modules as routes are registered in subsequent slices (ADR 0002).
   db: Database.Database;
-  clock?: Clock;
+  clock: Clock;
   // Defaults to global fetch in production; injected in tests for zero live network calls (ADR 0002).
   fxFetch?: FxFetch;
   // Defaults to ../frontend/dist relative to dist/server.js in production; tests may override with a temp fixture (ADR 0007).
@@ -102,7 +101,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       new RateLimitedError(`Rate limit exceeded, retry in ${context.after}`),
   });
 
-  const clock = options.clock ?? systemClock;
+  const { clock } = options;
   const authRepository = new AuthRepository(options.db);
   const authService = new AuthService({
     repository: authRepository,
@@ -111,7 +110,6 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     apiTokenHash: config.apiTokenHash,
   });
   const requireOwnerAuth = createRequireOwnerAuth(authService, config.appOrigin);
-  app.decorateRequest('authMethod', null);
   app.decorate('requireOwnerAuth', requireOwnerAuth);
 
   const fxFetch = options.fxFetch ?? fetch;
@@ -135,7 +133,6 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     clock,
     uploadsDir,
   });
-  app.decorate('itemsService', itemsService);
 
   const viewsRepository = new ViewsRepository(options.db);
   const viewsService = new ViewsService({
@@ -146,14 +143,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     appOrigin: config.appOrigin,
     reservationStatusResolver,
   });
-  app.decorate('viewsService', viewsService);
 
   const reservationsService = new ReservationsService({
     repository: reservationsRepository,
     viewsService,
     clock,
   });
-  app.decorate('reservationsService', reservationsService);
 
   // ADR 0004, ADR 0006 & ADR 0007: enforce anti-index and no-referrer headers on /, /v/*, and /api/public/views/*, including errors and 404s.
   app.addHook('onSend', async (request, reply, payload) => {

@@ -6,10 +6,6 @@ import { OWNER_SESSION_COOKIE_NAME, type AuthMethod, type AuthService } from './
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 declare module 'fastify' {
-  interface FastifyRequest {
-    authMethod: AuthMethod | null;
-  }
-
   interface FastifyInstance {
     requireOwnerAuth: preHandlerAsyncHookHandler;
   }
@@ -78,7 +74,5 @@ export function createRequireOwnerAuth(
     if (authMethod === 'cookie' && STATE_CHANGING_METHODS.has(request.method.toUpperCase())) {
       assertSameOrigin(request, appOrigin);
     }
-
-    request.authMethod = authMethod;
   };
 }

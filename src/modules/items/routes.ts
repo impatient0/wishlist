@@ -16,12 +16,6 @@ import {
 } from './schemas.js';
 import type { ItemsService } from './service.js';
 
-declare module 'fastify' {
-  interface FastifyInstance {
-    itemsService: ItemsService;
-  }
-}
-
 export interface ItemRoutesOptions {
   itemsService: ItemsService;
 }

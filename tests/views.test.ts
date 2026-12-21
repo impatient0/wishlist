@@ -14,6 +14,7 @@ import { FxService } from '../src/modules/fx/service.js';
 import { ItemsRepository } from '../src/modules/items/repository.js';
 import { ItemsService } from '../src/modules/items/service.js';
 import { ReservationsRepository } from '../src/modules/reservations/repository.js';
+import { createReservationStatusResolver } from '../src/modules/reservations/service.js';
 import { ViewsRepository } from '../src/modules/views/repository.js';
 import type { PublicItemDto, ViewConfigDto } from '../src/modules/views/schemas.js';
 import { ViewsService, type ReservationStatusResolver } from '../src/modules/views/service.js';
@@ -173,8 +174,8 @@ describe('saved views CRUD, evaluation, and public read', () => {
   beforeEach(async () => {
     tempDir = mkdtempSync(path.join(os.tmpdir(), 'wishlist-views-test-'));
     db = openDatabase(':memory:');
-    runMigrations(db);
     clock = createMutableClock('2026-12-20T12:00:00.000Z');
+    runMigrations(db, { clock: clock.now });
     config = loadConfig({
       NODE_ENV: 'test',
       DATA_DIR: tempDir,
@@ -199,6 +200,30 @@ describe('saved views CRUD, evaluation, and public read', () => {
     db.close();
     rmSync(tempDir, { recursive: true, force: true });
   });
+
+  function createViewsService(): ViewsService {
+    const reservationsRepository = new ReservationsRepository(db);
+    const itemsService = new ItemsService({
+      repository: new ItemsRepository(db, (itemId) =>
+        reservationsRepository.isItemReserved(itemId),
+      ),
+      clock: clock.now,
+      uploadsDir: path.join(tempDir, 'uploads'),
+    });
+    const fxService = new FxService({
+      repository: new FxRepository(db),
+      providers: [],
+      clock: clock.now,
+    });
+    return new ViewsService({
+      repository: new ViewsRepository(db),
+      itemsService,
+      fxService,
+      clock: clock.now,
+      appOrigin: TEST_APP_ORIGIN,
+      reservationStatusResolver: createReservationStatusResolver(reservationsRepository),
+    });
+  }
 
   async function loginAsOwner(): Promise<string> {
     const res = await app.inject({
@@ -681,6 +706,7 @@ describe('saved views CRUD, evaluation, and public read', () => {
     );
 
     // Ensure excluded / wrong-tag / over-budget / unpriced / archived items are absent.
+    const viewsService = createViewsService();
     const visibleIds = new Set(previewItems.map((i) => i['id']));
     for (const hiddenId of [
       tooExpensiveEur.id,
@@ -690,10 +716,10 @@ describe('saved views CRUD, evaluation, and public read', () => {
       wrongTagInBudget.id,
     ]) {
       assert.equal(visibleIds.has(hiddenId), false);
-      assert.equal(app.viewsService.isItemVisibleInView(view.slug, hiddenId), false);
+      assert.equal(viewsService.isItemVisibleInView(view.slug, hiddenId), false);
     }
-    assert.equal(app.viewsService.isItemVisibleInView(view.slug, matchingRub.id), true);
-    assert.equal(app.viewsService.isItemVisibleInView('unknown-slug', matchingRub.id), false);
+    assert.equal(viewsService.isItemVisibleInView(view.slug, matchingRub.id), true);
+    assert.equal(viewsService.isItemVisibleInView('unknown-slug', matchingRub.id), false);
 
     // Preview with ?currency=usd converts all priced items (including same-currency USD).
     const previewUsdRes = await app.inject({
@@ -768,7 +794,7 @@ describe('saved views CRUD, evaluation, and public read', () => {
       headers: authBearerHeaders(),
     });
     assert.equal(restoreRes.statusCode, 200);
-    assert.equal(app.viewsService.isItemVisibleInView(view.slug, pinnedArchived.id), true);
+    assert.equal(viewsService.isItemVisibleInView(view.slug, pinnedArchived.id), true);
 
     // Deleting an item cascades its override row from the view config.
     const delItemRes = await app.inject({
