@@ -46,7 +46,7 @@ The visual system itself is governed by [DESIGN.md](../DESIGN.md).
   Fastify serves it with `@fastify/static` (hashed assets with immutable caching, `index.html` with `Cache-Control: no-cache`).
 - `GET /`, `GET /v/:slug`, `GET /admin`, and `GET /admin/*` return the SPA `index.html`;
   `/api/*`, `/mcp`, `/uploads/*`, and `/health` keep their existing handlers, and unknown non-SPA paths keep the JSON `404`.
-- `GET /` replaces the current `{ service: 'wishlist' }` JSON body with the static SPA shell, keeping its `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer` headers;
+- `GET /` serves the static SPA shell (replacing the pre-frontend `{ service: 'wishlist' }` JSON response) while keeping its `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer` headers;
   the shell discloses no items, view names, or slugs ([ADR 0004](0004-auth-privacy-and-reservations.md)).
 - Every `/v/*` HTML response carries `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer` ([ADR 0004](0004-auth-privacy-and-reservations.md)).
 - Every `/admin` and `/admin/*` HTML response carries `Referrer-Policy: same-origin`, and the shared SPA `frontend/index.html` omits any global `no-referrer` meta tag so public routes remain `no-referrer` while cookie-authenticated `/api/admin/*` writes retain the `Referer` CSRF fallback from [ADR 0004](0004-auth-privacy-and-reservations.md).
@@ -54,7 +54,7 @@ The visual system itself is governed by [DESIGN.md](../DESIGN.md).
 
 ### Verification Gates
 
-When Slice 10 lands the `frontend/` package, it adds a path-scoped frontend gate to `AGENTS.md` (typecheck, Vitest, design lint, production build) alongside the existing backend full gate, and states that changes to [ADR 0006](0006-api-contract.md) DTOs or SPA serving in `src/server.ts` require both gates.
+[`AGENTS.md`](../../AGENTS.md) defines a path-scoped frontend gate (`npm run typecheck && npm test && npm run lint:design && npm run build` inside `frontend/`) alongside the backend gate, and changes to [ADR 0006](0006-api-contract.md) DTOs, SPA serving in `src/server.ts`, or `Dockerfile`/`.dockerignore` require both gates.
 
 ## Rejected Alternatives
 

@@ -106,7 +106,7 @@ Rules:
     A deterministic pure-TypeScript skyline packer computes explicit `grid-column` / `grid-row` placements synchronously on render while enforcing the **no-width-1-valley invariant** (zero internal holes) and a bounded tail search targeting a **best-effort razor-straight bottom edge** for `N >= cols`.
     When `N < cols` (tiny filtered rubrics), fall back to natural left-aligned placement without stretching items across the full sheet.
   - **Photo-slot-aware aspect packing (zero layout shift):**
-    derived synchronously from persisted `image.width` / `image.height` (and Layer 2 `image.contentBox` / `image.bgColor` once available; [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0006](adr/0006-api-contract.md)).
+    derived synchronously from persisted `image.width` / `image.height` and `image.contentBox` / `image.bgColor` ([ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0006](adr/0006-api-contract.md)).
     Rather than mapping raw image aspect ratios onto outer card spans, the packer evaluates each candidate `(w, h)` placement (and layout mode on desktop `1.5×1`) against the **actual rendered `.ad-plate` aspect ratio** for the active column count `cols`, ribbon presence, and description presence:
     - **`1×1` (`2×2`):**
       vertical stack whose leftover `.ad-plate` is landscape (`~1.5–2.0`).
@@ -209,7 +209,7 @@ Programmatic vintage variety is derived deterministically from `hash(item.id)` (
 - Photos of items `reserved_by_other` stay greyscale on every device, as a secondary "unavailable" signal next to the stamp.
 - Admin thumbnails are always in colour (the owner needs to identify items).
 - Missing or failed images fall back to the hatched placeholder plate, never to a broken-image icon (items with `image === null` on `/v/:slug` render typographic display ads per [Item Entry](#52-item-entry-public-vintage-broadsheet-ad-card)).
-- **Focal framing & uniform-background matte fallback (Layer 2, [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md)):**
+- **Focal framing & uniform-background matte fallback ([ADR 0003](adr/0003-domain-schema-and-view-evaluation.md)):**
   - When `image.contentBox` is persisted, centre `object-position` on the foreground box so off-centre subjects never clip before empty margin does.
   - For full-bleed photos (`image.bgColor === null`), always render `object-fit: cover`.
   - For uniform-background product packshots (`image.bgColor !== null`), render `object-fit: cover` while the assigned slot only trims expendable background margin, and switch to `object-fit: contain` over an inner media backdrop painted with `image.bgColor` whenever `cover` would clip the foreground `contentBox`.

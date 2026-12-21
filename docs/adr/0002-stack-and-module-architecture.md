@@ -42,7 +42,9 @@ src/
     database.ts                 # SQLite connection setup & pragma initialization
     migrate.ts                  # Transactional SQL migration runner
     migrations/
-      001_initial_schema.sql    # Core tables and constraints (ADRs 0003 & 0004)
+      001_initial_schema.sql      # Core tables and constraints (ADRs 0003 & 0004)
+      002_item_image_dimensions.sql # Uploaded image pixel dimensions (ADR 0003)
+      003_item_image_analysis.sql # Uploaded image framing & background metadata (ADR 0003)
   lib/
     clock.ts                    # Injectable Clock interface (() => Date)
     errors.ts                   # AppError hierarchy with machine-readable codes
@@ -58,6 +60,9 @@ src/
 scripts/
   hash-password.mjs             # CLI helper to generate OWNER_PASSWORD_HASH
   hash-token.mjs                # CLI helper to generate API_TOKEN_HASH
+  seed-layout-demo.mjs          # Local demo dataset seeder for broadsheet layout checks
+  wishlist-deploy.sh            # Forced-command VPS deploy, backup, and rollback script (ADR 0008)
+frontend/                       # Vite + React + Tailwind SPA package (ADR 0007)
 tests/                          # Deterministic integration & unit tests (node --test)
 ```
 
@@ -97,7 +102,7 @@ All runtime configuration is read in `config.ts` from environment variables:
 ### Frontend & Deployment Boundary
 
 - **Frontend:**
-  Built as a separate client SPA (initially deferred until backend slices land) and served as static files by Fastify in production;
+  Built as a separate client SPA in `frontend/` ([ADR 0007](0007-frontend-packaging.md)) and served as static files by Fastify in production;
   visual design and interactive flows are strictly human-gated per `.rig/rules/ui-change-gate.md`.
 - **Containerization:**
   Multi-stage `node:24-bookworm-slim` Dockerfile running as fixed non-root UID/GID `10001` (`app:app`), exposing port `3000`, bound on the host to `127.0.0.1:3001:3000` with `./data:/app/data` and a `/health` healthcheck.
@@ -127,4 +132,4 @@ All runtime configuration is read in `config.ts` from environment variables:
 
 - Every backend slice can be built, tested, and verified in Gear 2 before committing to frontend visual styling.
 - Backing up the entire production application requires copying only `/opt/wishlist/data` (SQLite database + uploaded images).
-- Any future frontend framework choice (Vite + React or zero-bundler Preact + htm) swaps in cleanly against the stable REST contract ([ADR 0006](0006-api-contract.md)).
+- The frontend SPA ([ADR 0007](0007-frontend-packaging.md)) layers cleanly over the stable REST contract ([ADR 0006](0006-api-contract.md)).

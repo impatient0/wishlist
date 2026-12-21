@@ -118,7 +118,7 @@ ALTER TABLE items ADD COLUMN image_height INTEGER CHECK (image_height IS NULL OR
 ```
 
 Application and repository invariants guarantee `(image_width IS NULL) = (image_height IS NULL)` and clear both columns to `NULL` whenever an item's image is removed or switched to an external URL (`image_kind = 'url'`).
-On local image upload (`POST /api/admin/items/:id/image`), `src/modules/items/images.ts` parses pixel width and height directly from the validated JPEG (SOF0–SOF3/SOF5–SOF7/SOF9–SOF11/SOF13–SOF15 markers, respecting EXIF Orientation tags 5–8 if present or raw frame dimensions), PNG (IHDR), GIF (logical screen descriptor), or WebP (VP8/VP8L/VP8X) header bytes using pure Node `Buffer` reads with zero external image dependencies.
+On local image upload (`POST /api/admin/items/:id/image`), `src/modules/items/images.ts` parses pixel width and height directly from the validated JPEG (SOF0–SOF3/SOF5–SOF7/SOF9–SOF11/SOF13–SOF15 markers, respecting EXIF Orientation tags 5–8 if present or raw frame dimensions), PNG (IHDR), GIF (logical screen descriptor), or WebP (VP8/VP8L/VP8X) header bytes using pure Node `Buffer` header reads without decoding full pixel buffers.
 On server startup after migrations run, a lightweight idempotent backfill inspects any existing `image_kind = 'upload'` rows where `image_width IS NULL`, reads their local file headers from `<DATA_DIR>/uploads/`, and populates `image_width` and `image_height` (leaving unreadable or missing files `NULL` without blocking startup).
 
 ### Schema Amendment: Uploaded Image Framing & Uniform Background (`003_item_image_analysis.sql`)

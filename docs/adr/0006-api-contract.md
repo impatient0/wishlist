@@ -23,7 +23,7 @@ This ADR locks the exact HTTP endpoints, DTO shapes, status codes, and headers s
 
 // ItemImage (nullable)
 // width and height are nullable positive integers persisted on local uploads (ADR 0003);
-// bgColor and contentBox are nullable framing metadata added in Layer 2 (003_item_image_analysis.sql, ADR 0003).
+// bgColor and contentBox are nullable framing metadata persisted on local uploads (003_item_image_analysis.sql, ADR 0003).
 // External URLs and unmeasured/unanalyzed legacy uploads carry null for these fields.
 {
   "kind": "upload",
@@ -51,7 +51,14 @@ This ADR locks the exact HTTP endpoints, DTO shapes, status codes, and headers s
   "link": "https://example.com/kb",
   "price": { "amount": 12000, "currency": "RUB" },
   "tags": ["tech", "desk"],
-  "image": { "kind": "upload", "url": "/uploads/...", "width": 1200, "height": 800 },
+  "image": {
+    "kind": "upload",
+    "url": "/uploads/...",
+    "width": 1200,
+    "height": 800,
+    "bgColor": "#FFFFFF",
+    "contentBox": { "left": 0.12, "top": 0.05, "right": 0.88, "bottom": 0.95 }
+  },
   "archivedAt": null,
   "createdAt": "2026-12-20T12:00:00.000Z",
   "updatedAt": "2026-12-20T12:00:00.000Z"
@@ -66,7 +73,14 @@ This ADR locks the exact HTTP endpoints, DTO shapes, status codes, and headers s
   "price": { "amount": 12000, "currency": "RUB" },
   "convertedPrice": { "amount": 125.4, "currency": "USD" },
   "tags": ["tech", "desk"],
-  "image": { "kind": "upload", "url": "/uploads/...", "width": 1200, "height": 800 },
+  "image": {
+    "kind": "upload",
+    "url": "/uploads/...",
+    "width": 1200,
+    "height": 800,
+    "bgColor": "#FFFFFF",
+    "contentBox": { "left": 0.12, "top": 0.05, "right": 0.88, "bottom": 0.95 }
+  },
   "reservationStatus": "available"
 }
 // convertedPrice is null when item.price is null or no ?currency= conversion was requested.
