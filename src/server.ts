@@ -13,7 +13,16 @@ import Fastify, {
 } from 'fastify';
 import type { AppConfig } from './config.js';
 import type { Clock } from './lib/clock.js';
-import { AppError, RateLimitedError } from './lib/errors.js';
+import {
+  AppError,
+  ERROR_STATUS_CODES,
+  InternalError,
+  NotFoundError,
+  PayloadTooLargeError,
+  RateLimitedError,
+  UnsupportedMediaTypeError,
+  ValidationError,
+} from './lib/errors.js';
 import { createRequireOwnerAuth } from './modules/auth/middleware.js';
 import { AuthRepository } from './modules/auth/repository.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
@@ -61,6 +70,10 @@ function isValidationError(error: FastifyError): boolean {
     error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
     error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY'
   );
+}
+
+function sendAppError(reply: FastifyReply, error: AppError) {
+  return reply.status(error.statusCode).send(error.toResponseBody());
 }
 
 function getPathname(rawUrl: string): string {
@@ -139,6 +152,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     repository: itemsRepository,
     clock,
     uploadsDir,
+    logger: app.log,
   });
 
   const viewsRepository = new ViewsRepository(options.db);
@@ -172,61 +186,34 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Uniform error envelope across all HTTP error paths (ADR 0002).
   app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error instanceof AppError) {
-      return reply.status(error.statusCode).send(error.toResponseBody());
+      return sendAppError(reply, error);
     }
 
     if (isValidationError(error)) {
-      return reply.status(400).send({
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: error.message,
-        },
-      });
+      return sendAppError(reply, new ValidationError(error.message));
     }
 
-    if (error.statusCode === 429) {
-      return reply.status(429).send({
-        error: {
-          code: 'RATE_LIMITED',
-          message: error.message,
-        },
-      });
+    if (error.statusCode === ERROR_STATUS_CODES.RATE_LIMITED) {
+      return sendAppError(reply, new RateLimitedError(error.message));
     }
 
-    if (error.code === 'FST_REQ_FILE_TOO_LARGE' || error.statusCode === 413) {
-      return reply.status(413).send({
-        error: {
-          code: 'PAYLOAD_TOO_LARGE',
-          message: 'Payload too large',
-        },
-      });
+    if (
+      error.code === 'FST_REQ_FILE_TOO_LARGE' ||
+      error.statusCode === ERROR_STATUS_CODES.PAYLOAD_TOO_LARGE
+    ) {
+      return sendAppError(reply, new PayloadTooLargeError());
     }
 
-    if (error.statusCode === 415) {
-      return reply.status(415).send({
-        error: {
-          code: 'UNSUPPORTED_MEDIA_TYPE',
-          message: 'Unsupported media type',
-        },
-      });
+    if (error.statusCode === ERROR_STATUS_CODES.UNSUPPORTED_MEDIA_TYPE) {
+      return sendAppError(reply, new UnsupportedMediaTypeError());
     }
 
     request.log.error({ err: error }, 'Unhandled request error');
-    return reply.status(500).send({
-      error: {
-        code: 'INTERNAL_ERROR',
-        message: 'Internal server error',
-      },
-    });
+    return sendAppError(reply, new InternalError());
   });
 
   app.setNotFoundHandler((_request, reply) => {
-    return reply.status(404).send({
-      error: {
-        code: 'NOT_FOUND',
-        message: 'Route not found',
-      },
-    });
+    return sendAppError(reply, new NotFoundError('Route not found'));
   });
 
   const frontendDistDir = options.frontendDistDir ?? DEFAULT_FRONTEND_DIST_DIR;

@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 // ADR 0004: 16-char Crockford Base32 recovery code (80 bits entropy), omitting I, L, O, U.
+// Also imported directly by scripts/hash-token.mjs under Node 24 type stripping; keep erasable TS syntax and node: imports only.
 const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const RECOVERY_CODE_LENGTH = 16;
 const RECOVERY_GROUP_SIZE = 4;

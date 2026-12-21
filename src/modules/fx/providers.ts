@@ -1,8 +1,9 @@
+import { ISO_CURRENCY_PATTERN } from '../../lib/money.js';
+
 export const FX_BASE_CURRENCY = 'USD';
 export const FX_REQUEST_TIMEOUT_MS = 8_000;
 export const OPEN_ER_API_URL = 'https://open.er-api.com/v6/latest/USD';
 export const CBR_DAILY_JSON_URL = 'https://www.cbr-xml-daily.ru/daily_json.js';
-export const CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/;
 
 export type FxFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -63,7 +64,7 @@ export function createOpenErApiProvider(fetchFn: FxFetch): FxProvider {
 
       const rates: Record<string, number> = { USD: 1 };
       for (const [code, value] of Object.entries(rawRates)) {
-        if (code === 'USD' || !CURRENCY_CODE_PATTERN.test(code)) {
+        if (code === 'USD' || !ISO_CURRENCY_PATTERN.test(code)) {
           continue;
         }
         if (isPositiveFiniteNumber(value)) {
@@ -114,7 +115,7 @@ export function createCbrProvider(fetchFn: FxFetch): FxProvider {
         RUB: rubPerUsd,
       };
       for (const [code, entry] of Object.entries(valute)) {
-        if (code === 'USD' || code === 'RUB' || !CURRENCY_CODE_PATTERN.test(code)) {
+        if (code === 'USD' || code === 'RUB' || !ISO_CURRENCY_PATTERN.test(code)) {
           continue;
         }
         if (

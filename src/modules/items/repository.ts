@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { ItemReservedError, NotFoundError, ValidationError } from '../../lib/errors.js';
+import { ISO_CURRENCY_PATTERN } from '../../lib/money.js';
 
 export type ItemImageKind = 'upload' | 'url';
 
@@ -89,8 +90,6 @@ interface TagRow {
 // Explicitly exclude any reservation or visitor join for owner spoiler protection (ADR 0004).
 const ITEM_COLUMNS =
   'id, name, description, link, price_minor, price_currency, image_kind, image_value, archived_at, created_at, updated_at';
-
-const ISO_CURRENCY_PATTERN = /^[A-Z]{3}$/;
 
 function assertPricePairing(priceMinor: number | null, priceCurrency: string | null): void {
   if ((priceMinor === null) !== (priceCurrency === null)) {

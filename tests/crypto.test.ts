@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
 import { hashPassword, isValidPasswordHash, verifyPassword } from '../src/lib/password.js';
@@ -124,14 +126,27 @@ describe('CLI hashing scripts', () => {
     await assert.rejects(() => runScript('scripts/hash-password.mjs', [], '\n'));
   });
 
-  it('scripts/hash-token.mjs hashes piped tokens and supports --generate', async () => {
+  it('scripts/hash-token.mjs hashes piped tokens, exits non-zero on empty stdin, and supports --generate', async () => {
     const piped = await runScript('scripts/hash-token.mjs', [], 'tok-123\n');
     assert.equal(piped.stdout.trim(), sha256Hex('tok-123'));
+
+    await assert.rejects(() => runScript('scripts/hash-token.mjs', [], '\n'));
 
     const generated = await runScript('scripts/hash-token.mjs', ['--generate']);
     const hash = generated.stdout.trim();
     const tokenMatch = /Generated API token.*: ([A-Za-z0-9_-]+)/.exec(generated.stderr);
     assert.ok(tokenMatch && tokenMatch[1]);
     assert.equal(verifyTokenHash(tokenMatch[1], hash), true);
+  });
+
+  it('CLI scripts import shared primitives from src/lib without duplicating node:crypto logic', () => {
+    const hashPasswordScript = readFileSync(path.join(REPO_ROOT, 'scripts/hash-password.mjs'), 'utf8');
+    assert.match(hashPasswordScript, /from\s+['"]\.\.\/src\/lib\/password\.ts['"]/);
+    assert.equal(hashPasswordScript.includes('node:crypto'), false);
+    assert.equal(hashPasswordScript.includes('SCRYPT_'), false);
+
+    const hashTokenScript = readFileSync(path.join(REPO_ROOT, 'scripts/hash-token.mjs'), 'utf8');
+    assert.match(hashTokenScript, /from\s+['"]\.\.\/src\/lib\/tokens\.ts['"]/);
+    assert.equal(hashTokenScript.includes('node:crypto'), false);
   });
 });
