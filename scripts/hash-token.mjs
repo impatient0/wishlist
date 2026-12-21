@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { generateToken, sha256Hex } from '../src/lib/tokens.ts';
 
 function stripTrailingNewline(value) {
   return value.replace(/\r?\n$/, '');
@@ -18,7 +18,7 @@ async function main() {
   let token;
 
   if (generate) {
-    token = randomBytes(32).toString('base64url');
+    token = generateToken(32);
     process.stderr.write(`Generated API token (save securely, shown once): ${token}\n`);
   } else if (process.stdin.isTTY) {
     process.stderr.write(
@@ -34,7 +34,7 @@ async function main() {
     process.exit(1);
   }
 
-  const hash = createHash('sha256').update(token, 'utf8').digest('hex');
+  const hash = sha256Hex(token);
   process.stdout.write(`${hash}\n`);
 }
 

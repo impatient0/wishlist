@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Clock } from '../../lib/clock.js';
 import { NotFoundError, ValidationError } from '../../lib/errors.js';
+import { fromMinorUnits, ISO_CURRENCY_PATTERN, toMinorUnits } from '../../lib/money.js';
 import { generateSlug } from '../../lib/tokens.js';
 import { normalizeCurrencyCode, type FxService } from '../fx/service.js';
 import type { MoneyDto } from '../items/schemas.js';
@@ -27,7 +28,6 @@ import type {
 
 const MAX_NAME_LENGTH = 120;
 const MAX_DESCRIPTION_LENGTH = 4000;
-const ISO_CURRENCY_PATTERN = /^[A-Z]{3}$/;
 
 export interface ReservationProjection {
   hasVisitorSession: boolean;
@@ -86,14 +86,7 @@ function normalizePriceBound(raw: number | null, fieldName: string): number | nu
   if (raw === null) {
     return null;
   }
-  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) {
-    throw new ValidationError(`${fieldName} must be a finite non-negative number`);
-  }
-  const minor = Math.round(raw * 100);
-  if (!Number.isSafeInteger(minor) || minor < 0) {
-    throw new ValidationError(`${fieldName} is out of supported range`);
-  }
-  return minor;
+  return toMinorUnits(raw, fieldName);
 }
 
 function normalizeFilterTags(rawTags: readonly string[]): string[] {
@@ -334,8 +327,8 @@ export class ViewsService {
         name: view.name,
         description: view.description,
         filterCurrency: view.filterCurrency,
-        maxPrice: view.maxPriceMinor !== null ? view.maxPriceMinor / 100 : null,
-        minPrice: view.minPriceMinor !== null ? view.minPriceMinor / 100 : null,
+        maxPrice: view.maxPriceMinor !== null ? fromMinorUnits(view.maxPriceMinor) : null,
+        minPrice: view.minPriceMinor !== null ? fromMinorUnits(view.minPriceMinor) : null,
       },
       items,
       displayCurrency,
@@ -477,7 +470,7 @@ export class ViewsService {
       displayCurrency,
     );
     return {
-      amount: convertedMinor / 100,
+      amount: fromMinorUnits(convertedMinor),
       currency: displayCurrency,
     };
   }
@@ -491,8 +484,8 @@ export class ViewsService {
       description: view.description,
       selectionMode: view.selectionMode,
       filterCurrency: view.filterCurrency,
-      minPrice: view.minPriceMinor !== null ? view.minPriceMinor / 100 : null,
-      maxPrice: view.maxPriceMinor !== null ? view.maxPriceMinor / 100 : null,
+      minPrice: view.minPriceMinor !== null ? fromMinorUnits(view.minPriceMinor) : null,
+      maxPrice: view.maxPriceMinor !== null ? fromMinorUnits(view.maxPriceMinor) : null,
       filterTags: view.filterTags,
       includedItemIds: view.includedItemIds,
       excludedItemIds: view.excludedItemIds,

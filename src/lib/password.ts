@@ -1,6 +1,7 @@
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 
 // Matches ADR 0004: OWNER_PASSWORD_HASH uses format scrypt$<saltHex>$<derivedHex>.
+// Also imported directly by scripts/hash-password.mjs under Node 24 type stripping; keep erasable TS syntax and node: imports only.
 const SCRYPT_N = 16384;
 const SCRYPT_R = 8;
 const SCRYPT_P = 1;

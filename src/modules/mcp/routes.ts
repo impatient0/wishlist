@@ -1,5 +1,5 @@
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import { createMcpHandler, validateHostHeader } from '@modelcontextprotocol/server';
+import { createMcpHandler } from '@modelcontextprotocol/server';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { parseExactOrigin, type AppConfig } from '../../config.js';
 import {
@@ -25,11 +25,30 @@ export interface McpRoutesOptions {
 const MCP_WWW_AUTHENTICATE = 'Bearer realm="wishlist-mcp"';
 const UNSAFE_HOST_CHARS = /[\s/\\?#@]/;
 
-function isAllowedHost(hostHeader: string | undefined, allowedHostname: string): boolean {
-  if (hostHeader === undefined || UNSAFE_HOST_CHARS.test(hostHeader)) {
+// Enforce port-aware Host validation against APP_ORIGIN while normalizing default scheme ports (ADR 0005).
+function isAllowedHost(hostHeader: string | undefined, appOriginUrl: URL): boolean {
+  if (
+    hostHeader === undefined ||
+    hostHeader.length === 0 ||
+    UNSAFE_HOST_CHARS.test(hostHeader) ||
+    hostHeader.endsWith(':')
+  ) {
     return false;
   }
-  return validateHostHeader(hostHeader, [allowedHostname]).ok;
+  let parsed: URL;
+  try {
+    parsed = new URL(`${appOriginUrl.protocol}//${hostHeader}`);
+  } catch {
+    return false;
+  }
+  return (
+    parsed.username === '' &&
+    parsed.password === '' &&
+    parsed.pathname === '/' &&
+    parsed.search === '' &&
+    parsed.hash === '' &&
+    parsed.host === appOriginUrl.host
+  );
 }
 
 function sendMethodNotAllowed(_request: FastifyRequest, reply: FastifyReply) {
@@ -41,7 +60,7 @@ function sendMethodNotAllowed(_request: FastifyRequest, reply: FastifyReply) {
 // Stateless Streamable HTTP /mcp delivery adapter governed by ADRs 0004, 0005, and 0006.
 export const registerMcpRoutes: FastifyPluginAsync<McpRoutesOptions> = async (app, options) => {
   const { config, authService, itemsService, viewsService, fxService } = options;
-  const appOriginHostname = new URL(config.appOrigin).hostname;
+  const appOriginUrl = new URL(config.appOrigin);
 
   const mcpHandler = createMcpHandler(
     () =>
@@ -82,7 +101,7 @@ export const registerMcpRoutes: FastifyPluginAsync<McpRoutesOptions> = async (ap
     {
       // Enforce DNS-rebinding Host/Origin checks and static Bearer auth before Fastify parses the body (ADR 0005).
       onRequest: async (request, reply) => {
-        if (!isAllowedHost(request.headers.host, appOriginHostname)) {
+        if (!isAllowedHost(request.headers.host, appOriginUrl)) {
           return reply.status(403).send(new ForbiddenError('Invalid Host header').toResponseBody());
         }
 

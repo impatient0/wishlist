@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Clock } from '../../lib/clock.js';
 import { NotFoundError, ValidationError } from '../../lib/errors.js';
+import { fromMinorUnits, ISO_CURRENCY_PATTERN, toMinorUnits } from '../../lib/money.js';
 import {
   deleteUploadedImage,
   readUploadedImage,
@@ -24,14 +25,18 @@ const MAX_DESCRIPTION_LENGTH = 4000;
 const MAX_URL_LENGTH = 2048;
 const MAX_TAGS_PER_ITEM = 20;
 const MAX_TAG_LENGTH = 40;
-const ISO_CURRENCY_PATTERN = /^[A-Z]{3}$/;
 // ADR 0003: Unicode letters/digits/underscore/hyphen to support Latin and Cyrillic tags.
 const TAG_PATTERN = /^[\p{L}\p{N}_-]+$/u;
+
+export interface ItemsLogger {
+  warn(obj: Record<string, unknown>, msg: string): void;
+}
 
 export interface ItemsServiceOptions {
   repository: ItemsRepository;
   clock: Clock;
   uploadsDir: string;
+  logger: ItemsLogger;
 }
 
 function normalizeName(raw: string): string {
@@ -82,13 +87,7 @@ function normalizePrice(price: MoneyDto | null): {
   if (price === null) {
     return { priceMinor: null, priceCurrency: null };
   }
-  if (typeof price.amount !== 'number' || !Number.isFinite(price.amount) || price.amount < 0) {
-    throw new ValidationError('price.amount must be a finite non-negative number');
-  }
-  const priceMinor = Math.round(price.amount * 100);
-  if (!Number.isSafeInteger(priceMinor) || priceMinor < 0) {
-    throw new ValidationError('price.amount is out of supported range');
-  }
+  const priceMinor = toMinorUnits(price.amount, 'price.amount');
   if (typeof price.currency !== 'string' || !ISO_CURRENCY_PATTERN.test(price.currency)) {
     throw new ValidationError('price.currency must be a 3-letter uppercase ISO currency code');
   }
@@ -133,7 +132,7 @@ function toImageDto(item: ItemRecord): ItemImageDto | null {
 export function toAdminItemDto(item: ItemRecord): AdminItemDto {
   const price =
     item.priceMinor !== null && item.priceCurrency !== null
-      ? { amount: item.priceMinor / 100, currency: item.priceCurrency }
+      ? { amount: fromMinorUnits(item.priceMinor), currency: item.priceCurrency }
       : null;
 
   return {
@@ -154,11 +153,22 @@ export class ItemsService {
   private readonly repository: ItemsRepository;
   private readonly clock: Clock;
   private readonly uploadsDir: string;
+  private readonly logger: ItemsLogger;
 
   constructor(options: ItemsServiceOptions) {
     this.repository = options.repository;
     this.clock = options.clock;
     this.uploadsDir = options.uploadsDir;
+    this.logger = options.logger;
+  }
+
+  // Best-effort post-commit/rollback cleanup so unlink errors never mask committed SQLite writes or primary errors (ADR 0003).
+  private async cleanupUploadedImage(filename: string): Promise<void> {
+    try {
+      await deleteUploadedImage(this.uploadsDir, filename);
+    } catch (err) {
+      this.logger.warn({ err, filename }, 'Failed to delete orphaned uploaded image');
+    }
   }
 
   listItems(query: ListItemsQuery): AdminItemDto[] {
@@ -254,7 +264,7 @@ export class ItemsService {
       updated.previousImageKind === 'upload' &&
       updated.previousImageValue !== null
     ) {
-      await deleteUploadedImage(this.uploadsDir, updated.previousImageValue);
+      await this.cleanupUploadedImage(updated.previousImageValue);
     }
 
     return toAdminItemDto(updated.item);
@@ -279,7 +289,7 @@ export class ItemsService {
   async deleteItem(id: string, force: boolean): Promise<DeleteItemResponse> {
     const deleted = this.repository.deleteById(id, { force });
     if (deleted.imageKind === 'upload' && deleted.imageValue !== null) {
-      await deleteUploadedImage(this.uploadsDir, deleted.imageValue);
+      await this.cleanupUploadedImage(deleted.imageValue);
     }
     return { deleted: true, id: deleted.id };
   }
@@ -303,12 +313,12 @@ export class ItemsService {
         nowIso: this.clock().toISOString(),
       });
     } catch (err) {
-      await deleteUploadedImage(this.uploadsDir, filename);
+      await this.cleanupUploadedImage(filename);
       throw err;
     }
 
     if (updated === null) {
-      await deleteUploadedImage(this.uploadsDir, filename);
+      await this.cleanupUploadedImage(filename);
       throw new NotFoundError('Item not found');
     }
 
@@ -317,7 +327,7 @@ export class ItemsService {
       updated.previousImageValue !== null &&
       updated.previousImageValue !== filename
     ) {
-      await deleteUploadedImage(this.uploadsDir, updated.previousImageValue);
+      await this.cleanupUploadedImage(updated.previousImageValue);
     }
 
     return toAdminItemDto(updated.item);
@@ -335,7 +345,7 @@ export class ItemsService {
     }
 
     if (updated.previousImageKind === 'upload' && updated.previousImageValue !== null) {
-      await deleteUploadedImage(this.uploadsDir, updated.previousImageValue);
+      await this.cleanupUploadedImage(updated.previousImageValue);
     }
 
     return toAdminItemDto(updated.item);

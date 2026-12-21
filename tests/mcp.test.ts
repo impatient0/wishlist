@@ -351,6 +351,9 @@ describe('MCP /mcp adapter', () => {
       for (const badHost of [
         'evil.example',
         `${TEST_HOST}.evil.example`,
+        `${TEST_HOST}:8443`,
+        `${TEST_HOST}:80`,
+        `${TEST_HOST}:`,
         `user@${TEST_HOST}`,
         '127.0.0.1:3000',
         'localhost:3000',
@@ -359,6 +362,10 @@ describe('MCP /mcp adapter', () => {
         assert.equal(res.statusCode, 403, `Expected 403 for Host "${badHost}", got ${res.statusCode}`);
         assert.equal(res.json().error.code, 'FORBIDDEN');
       }
+
+      // Default port for APP_ORIGIN scheme (443 for https:) is equivalent to bare host.
+      const defaultPortHost = await postModernMcp(app, 'tools/list', {}, { host: `${TEST_HOST}:443` });
+      assert.equal(defaultPortHost.statusCode, 200);
 
       // Bad Host rejected even without Bearer token (does not leak auth state).
       const badHostNoAuth = await app.inject({
@@ -408,6 +415,33 @@ describe('MCP /mcp adapter', () => {
       assert.equal(wrongContentType.statusCode, 415);
       assert.equal(wrongContentType.json().error.code, -32000);
       assert.ok(String(wrongContentType.json().error.message).includes('application/json'));
+    } finally {
+      await app.close();
+      db.close();
+    }
+  });
+
+  it('enforces exact host:port matching when APP_ORIGIN specifies a non-default port', async () => {
+    const customOrigin = 'https://wishlist.example.com:8443';
+    const { app, db } = await createTestHarness({ appOrigin: customOrigin });
+    try {
+      const matching = await postModernMcp(
+        app,
+        'tools/list',
+        {},
+        { host: 'wishlist.example.com:8443', origin: customOrigin },
+      );
+      assert.equal(matching.statusCode, 200);
+
+      for (const badHost of [
+        'wishlist.example.com',
+        'wishlist.example.com:443',
+        'wishlist.example.com:9443',
+      ]) {
+        const res = await postModernMcp(app, 'tools/list', {}, { host: badHost });
+        assert.equal(res.statusCode, 403, `Expected 403 for Host "${badHost}", got ${res.statusCode}`);
+        assert.equal(res.json().error.code, 'FORBIDDEN');
+      }
     } finally {
       await app.close();
       db.close();

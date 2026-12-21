@@ -1,7 +1,7 @@
 import type { Clock } from '../../lib/clock.js';
 import { FxUnavailableError, ValidationError } from '../../lib/errors.js';
+import { ISO_CURRENCY_PATTERN } from '../../lib/money.js';
 import {
-  CURRENCY_CODE_PATTERN,
   FX_BASE_CURRENCY,
   type FxProvider,
   type FxProviderResult,
@@ -41,7 +41,7 @@ export interface FxServiceOptions {
 
 export function normalizeCurrencyCode(raw: string): string {
   const normalized = raw.trim().toUpperCase();
-  if (!CURRENCY_CODE_PATTERN.test(normalized)) {
+  if (!ISO_CURRENCY_PATTERN.test(normalized)) {
     throw new ValidationError(
       `Invalid currency code "${raw}": expected a 3-letter ISO 4217 code`,
     );

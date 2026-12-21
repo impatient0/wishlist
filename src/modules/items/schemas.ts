@@ -1,5 +1,6 @@
 // Shared JSON Schemas for items CRUD and DTOs governed by ADRs 0003, 0005, and 0006.
 // Every response envelope uses top-level type: 'object' for MCP SDK v2 compatibility (ADR 0005).
+import { ISO_CURRENCY_PATTERN } from '../../lib/money.js';
 
 export interface MoneyDto {
   amount: number;
@@ -64,7 +65,7 @@ export const moneySchema = {
   required: ['amount', 'currency'],
   properties: {
     amount: { type: 'number', minimum: 0 },
-    currency: { type: 'string', pattern: '^[A-Z]{3}$' },
+    currency: { type: 'string', pattern: ISO_CURRENCY_PATTERN.source },
   },
 } as const;
 

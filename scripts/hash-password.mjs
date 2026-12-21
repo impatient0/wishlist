@@ -1,24 +1,5 @@
-import { randomBytes, scrypt } from 'node:crypto';
 import readline from 'node:readline';
-
-// Must match src/lib/password.ts and ADR 0004 (scrypt$<saltHex>$<derivedHex>).
-const SCRYPT_N = 16384;
-const SCRYPT_R = 8;
-const SCRYPT_P = 1;
-const KEY_LENGTH = 64;
-const SALT_LENGTH = 16;
-
-function deriveKey(password, salt) {
-  return new Promise((resolve, reject) => {
-    scrypt(password, salt, KEY_LENGTH, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P }, (err, key) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-      resolve(key);
-    });
-  });
-}
+import { hashPassword } from '../src/lib/password.ts';
 
 function stripTrailingNewline(value) {
   return value.replace(/\r?\n$/, '');
@@ -72,9 +53,8 @@ async function main() {
     process.exit(1);
   }
 
-  const salt = randomBytes(SALT_LENGTH);
-  const derived = await deriveKey(password, salt);
-  process.stdout.write(`scrypt$${salt.toString('hex')}$${derived.toString('hex')}\n`);
+  const hash = await hashPassword(password);
+  process.stdout.write(`${hash}\n`);
 }
 
 main().catch((err) => {

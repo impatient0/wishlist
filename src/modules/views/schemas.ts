@@ -1,8 +1,8 @@
 // Shared JSON Schemas for saved views CRUD, previews, and public views governed by ADRs 0003, 0005, and 0006.
 // Every response envelope uses top-level type: 'object' for MCP SDK v2 compatibility (ADR 0005).
+import { ISO_CURRENCY_PATTERN } from '../../lib/money.js';
 import {
   adminItemSchema,
-  itemImageSchema,
   moneySchema,
   type AdminItemDto,
   type ItemImageDto,
@@ -135,7 +135,7 @@ export const viewConfigSchema = {
     name: { type: 'string', minLength: 1, maxLength: 120 },
     description: { type: 'string', maxLength: 4000 },
     selectionMode: { type: 'string', enum: ['dynamic', 'manual'] },
-    filterCurrency: { type: ['string', 'null'], pattern: '^[A-Z]{3}$' },
+    filterCurrency: { type: ['string', 'null'], pattern: ISO_CURRENCY_PATTERN.source },
     minPrice: { type: ['number', 'null'], minimum: 0 },
     maxPrice: { type: ['number', 'null'], minimum: 0 },
     filterTags: {
@@ -181,18 +181,14 @@ export const publicItemSchema = {
     'reservationStatus',
   ],
   properties: {
-    id: { type: 'string', minLength: 1 },
-    name: { type: 'string', minLength: 1, maxLength: 200 },
-    description: { type: 'string', maxLength: 4000 },
-    link: { type: ['string', 'null'], maxLength: 2048 },
-    price: { anyOf: [moneySchema, { type: 'null' }] },
+    id: adminItemSchema.properties.id,
+    name: adminItemSchema.properties.name,
+    description: adminItemSchema.properties.description,
+    link: adminItemSchema.properties.link,
+    price: adminItemSchema.properties.price,
     convertedPrice: { anyOf: [moneySchema, { type: 'null' }] },
-    tags: {
-      type: 'array',
-      maxItems: 20,
-      items: { type: 'string', minLength: 1, maxLength: 40 },
-    },
-    image: { anyOf: [itemImageSchema, { type: 'null' }] },
+    tags: adminItemSchema.properties.tags,
+    image: adminItemSchema.properties.image,
     reservationStatus: {
       type: 'string',
       enum: ['available', 'reserved_by_me', 'reserved_by_other'],
@@ -208,7 +204,7 @@ export const publicViewSummarySchema = {
     slug: { type: 'string', minLength: 1 },
     name: { type: 'string', minLength: 1, maxLength: 120 },
     description: { type: 'string', maxLength: 4000 },
-    filterCurrency: { type: ['string', 'null'], pattern: '^[A-Z]{3}$' },
+    filterCurrency: { type: ['string', 'null'], pattern: ISO_CURRENCY_PATTERN.source },
     maxPrice: { type: ['number', 'null'], minimum: 0 },
     minPrice: { type: ['number', 'null'], minimum: 0 },
   },
@@ -269,7 +265,7 @@ export const createViewBodySchema = {
     name: { type: 'string', minLength: 1, maxLength: 120 },
     description: { type: 'string', maxLength: 4000 },
     selectionMode: { type: 'string', enum: ['dynamic', 'manual'] },
-    filterCurrency: { type: ['string', 'null'], pattern: '^[A-Z]{3}$' },
+    filterCurrency: { type: ['string', 'null'], pattern: ISO_CURRENCY_PATTERN.source },
     minPrice: { type: ['number', 'null'], minimum: 0 },
     maxPrice: { type: ['number', 'null'], minimum: 0 },
     filterTags: {
@@ -294,7 +290,7 @@ export const updateViewBodySchema = {
     name: { type: 'string', minLength: 1, maxLength: 120 },
     description: { type: 'string', maxLength: 4000 },
     selectionMode: { type: 'string', enum: ['dynamic', 'manual'] },
-    filterCurrency: { type: ['string', 'null'], pattern: '^[A-Z]{3}$' },
+    filterCurrency: { type: ['string', 'null'], pattern: ISO_CURRENCY_PATTERN.source },
     minPrice: { type: ['number', 'null'], minimum: 0 },
     maxPrice: { type: ['number', 'null'], minimum: 0 },
     filterTags: {
@@ -346,7 +342,7 @@ export const publicViewResponseSchema = {
       type: 'array',
       items: publicItemSchema,
     },
-    displayCurrency: { type: ['string', 'null'], pattern: '^[A-Z]{3}$' },
+    displayCurrency: { type: ['string', 'null'], pattern: ISO_CURRENCY_PATTERN.source },
     fxUpdatedAt: { type: ['string', 'null'] },
     hasVisitorSession: { type: 'boolean' },
   },

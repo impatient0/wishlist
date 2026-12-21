@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, before, beforeEach, describe, it } from 'node:test';
@@ -422,6 +430,7 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
       repository: new ItemsRepository(db, () => false),
       clock: clock.now,
       uploadsDir,
+      logger: { warn: () => {} },
     });
     assert.throws(() => {
       itemsService.createItem({
@@ -922,5 +931,94 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
     repo.deleteById(String(second.id), { force: false });
     assert.deepEqual(calls, [{ itemId: String(second.id), inTransaction: true }]);
     assert.equal(repo.findById(String(second.id)), null);
+  });
+
+  it('logs and swallows post-commit non-ENOENT image unlink failures instead of returning 500', async () => {
+    const warnings: Array<{ obj: Record<string, unknown>; msg: string }> = [];
+    const itemsService = new ItemsService({
+      repository: new ItemsRepository(db, () => false),
+      clock: clock.now,
+      uploadsDir,
+      logger: {
+        warn(obj, msg) {
+          warnings.push({ obj, msg });
+        },
+      },
+    });
+
+    const replaceUploadWithDirectory = (filename: string) => {
+      const targetPath = path.join(uploadsDir, filename);
+      rmSync(targetPath);
+      mkdirSync(targetPath);
+    };
+
+    // Direct service checks across post-commit cleanup paths (EISDIR fails unlink even as root).
+    const itemA = itemsService.createItem({ name: 'Update Cleanup' });
+    const uploadedA = await itemsService.uploadItemImage(itemA.id, PNG_BYTES);
+    const filenameA = uploadedA.image!.url.slice('/uploads/'.length);
+    replaceUploadWithDirectory(filenameA);
+
+    const cleared = await itemsService.updateItem(itemA.id, { imageUrl: null });
+    assert.equal(cleared.image, null);
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0]?.obj['filename'], filenameA);
+    assert.equal((warnings[0]?.obj['err'] as { code?: string }).code, 'EISDIR');
+
+    const uploadedA2 = await itemsService.uploadItemImage(itemA.id, PNG_BYTES);
+    const filenameA2 = uploadedA2.image!.url.slice('/uploads/'.length);
+    replaceUploadWithDirectory(filenameA2);
+
+    const replaced = await itemsService.uploadItemImage(itemA.id, JPEG_BYTES);
+    assert.notEqual(replaced.image!.url, uploadedA2.image!.url);
+    assert.equal(warnings.length, 2);
+    assert.equal(warnings[1]?.obj['filename'], filenameA2);
+    assert.equal((warnings[1]?.obj['err'] as { code?: string }).code, 'EISDIR');
+
+    const filenameA3 = replaced.image!.url.slice('/uploads/'.length);
+    replaceUploadWithDirectory(filenameA3);
+    const deletedImage = await itemsService.deleteItemImage(itemA.id);
+    assert.equal(deletedImage.image, null);
+    assert.equal(warnings.length, 3);
+    assert.equal(warnings[2]?.obj['filename'], filenameA3);
+    assert.equal((warnings[2]?.obj['err'] as { code?: string }).code, 'EISDIR');
+
+    const uploadedA4 = await itemsService.uploadItemImage(itemA.id, PNG_BYTES);
+    const filenameA4 = uploadedA4.image!.url.slice('/uploads/'.length);
+    replaceUploadWithDirectory(filenameA4);
+    const deletedService = await itemsService.deleteItem(itemA.id, false);
+    assert.deepEqual(deletedService, { deleted: true, id: itemA.id });
+    assert.equal(itemsService.listItems({ includeArchived: true }).length, 0);
+    assert.equal(warnings.length, 4);
+    assert.equal(warnings[3]?.obj['filename'], filenameA4);
+    assert.equal((warnings[3]?.obj['err'] as { code?: string }).code, 'EISDIR');
+
+    // HTTP DELETE must return 200 rather than 500 when post-commit unlink fails.
+    const itemB = await createItem({ name: 'HTTP Delete Cleanup' });
+    const idB = String(itemB.id);
+    const mp = buildMultipartPayload({
+      filename: 'http.png',
+      contentType: 'image/png',
+      content: PNG_BYTES,
+    });
+    const uploadedB = await app.inject({
+      method: 'POST',
+      url: `/api/admin/items/${idB}/image`,
+      headers: { ...authBearerHeaders(), 'content-type': mp.contentType },
+      payload: mp.payload,
+    });
+    assert.equal(uploadedB.statusCode, 200);
+    const filenameB = (uploadedB.json().item.image.url as string).slice('/uploads/'.length);
+    replaceUploadWithDirectory(filenameB);
+
+    const deleteRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/admin/items/${idB}`,
+      headers: authBearerHeaders(),
+    });
+    assert.equal(deleteRes.statusCode, 200);
+    assert.deepEqual(deleteRes.json(), { deleted: true, id: idB });
+
+    const remaining = db.prepare('SELECT id FROM items WHERE id = ?').get(idB);
+    assert.equal(remaining, undefined);
   });
 });

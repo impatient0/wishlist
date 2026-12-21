@@ -209,6 +209,7 @@ describe('saved views CRUD, evaluation, and public read', () => {
       ),
       clock: clock.now,
       uploadsDir: path.join(tempDir, 'uploads'),
+      logger: { warn: () => {} },
     });
     const fxService = new FxService({
       repository: new FxRepository(db),
@@ -956,6 +957,7 @@ describe('saved views CRUD, evaluation, and public read', () => {
       ),
       clock: clock.now,
       uploadsDir: path.join(tempDir, 'uploads'),
+      logger: { warn: () => {} },
     });
     const fxService = new FxService({
       repository: new FxRepository(db),
