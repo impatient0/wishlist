@@ -788,14 +788,14 @@ describe('content-box safe-trim packing and framing (DESIGN.md §4 & §5.4)', ()
 });
 
 describe('deterministic vintage ad visual recipes (DESIGN.md §5.2)', () => {
-  it('assigns only the 4 approved frames (never corner-squares) and stays deterministic per item id', () => {
+  it('assigns only the 4 approved frames (never corner-squares) and stays deterministic per item id when linkless or invalid', () => {
     const allowedFrames = new Set(['frame-single', 'frame-double', 'frame-oxford', 'frame-coupon']);
     const seenFrames = new Set<string>();
     const seenPrices = new Set<string>();
     let inkCount = 0;
 
     for (let i = 0; i < 60; i += 1) {
-      const item = makeItem({ id: `ad-${i}` });
+      const item = makeItem({ id: `ad-${i}`, link: i % 3 === 0 ? 'javascript:alert(1)' : null });
       const first = deriveAdVisualRecipe(item, 2, 2);
       const second = deriveAdVisualRecipe(item, 2, 2);
       expect(first).toEqual(second);
@@ -811,12 +811,10 @@ describe('deterministic vintage ad visual recipes (DESIGN.md §5.2)', () => {
     expect(seenPrices.size).toBe(3);
     expect(inkCount).toBeGreaterThan(0);
 
-    // Wide/tall photo cards never receive ink-block polarity.
-    for (let i = 0; i < 40; i += 1) {
-      const item = makeItem({ id: `wide-ad-${i}` });
-      expect(deriveAdVisualRecipe(item, 4, 2).polarity).toBe('pol-paper');
-      expect(deriveAdVisualRecipe(item, 2, 4).polarity).toBe('pol-paper');
-    }
+    // Invalid links fall back to item.id identically to null links.
+    const nullLink = makeItem({ id: 'fallback-id', link: null });
+    const badLink = makeItem({ id: 'fallback-id', link: 'not a url' });
+    expect(deriveAdVisualRecipe(badLink, 2, 2)).toEqual(deriveAdVisualRecipe(nullLink, 2, 2));
 
     // Photo-less cards always use Oxford or Double frames.
     for (let i = 0; i < 20; i += 1) {
@@ -825,5 +823,163 @@ describe('deterministic vintage ad visual recipes (DESIGN.md §5.2)', () => {
       expect(recipe.hasPhoto).toBe(false);
       expect(recipe.frame === 'frame-oxford' || recipe.frame === 'frame-double').toBe(true);
     }
+  });
+
+  it('gives same-SLD shop items identical cosmetic finishes across subdomains, regional TLDs, and card dimensions', () => {
+    const groupedLinks: readonly (readonly string[])[] = [
+      [
+        'https://ozon.ru/product/1',
+        'https://www.ozon.ru/product/2',
+        'https://m.ozon.ru/product/3',
+        'HTTPS://SHOP.OZON.RU./product/4',
+      ],
+      [
+        'https://amazon.com/dp/1',
+        'https://www.amazon.co.uk/dp/2',
+        'https://smile.amazon.co.jp/dp/3',
+      ],
+      [
+        'https://brand.spb.ru/a',
+        'https://shop.brand.msk.ru/b',
+        'https://brand.com/c',
+      ],
+      [
+        'https://www.магазин.рф/a',
+        'https://m.магазин.рф/b',
+      ],
+    ];
+
+    for (const [groupIndex, urls] of groupedLinks.entries()) {
+      const base = deriveAdVisualRecipe(
+        makeItem({ id: `group-${groupIndex}-0`, link: urls[0]! }),
+        2,
+        2,
+      );
+      for (const [urlIndex, url] of urls.entries()) {
+        const item = makeItem({ id: `other-id-${groupIndex}-${urlIndex}`, link: url });
+        expect(deriveAdVisualRecipe(item, 2, 2)).toEqual(base);
+
+        // Larger spans match frame, polarity, ribbon, and priceStyle while keeping catalogue archetype.
+        for (const [w, h] of [
+          [3, 2],
+          [4, 2],
+          [2, 3],
+          [2, 4],
+        ] as const) {
+          const sized = deriveAdVisualRecipe(item, w, h);
+          expect(sized.frame).toBe(base.frame);
+          expect(sized.polarity).toBe(base.polarity);
+          expect(sized.ribbon).toBe(base.ribbon);
+          expect(sized.priceStyle).toBe(base.priceStyle);
+          expect(sized.archetype).toBe('catalogue');
+        }
+      }
+    }
+
+    // Distinct shops still vary across frames, prices, and ink-block polarity (including on non-1x1 spans).
+    const seenFrames = new Set<string>();
+    const seenPrices = new Set<string>();
+    let wideInkCount = 0;
+    for (let i = 0; i < 60; i += 1) {
+      const shopItem = makeItem({ id: `shop-${i}`, link: `https://boutique-${i}.example/item` });
+      const small = deriveAdVisualRecipe(shopItem, 2, 2);
+      const wide = deriveAdVisualRecipe(shopItem, 4, 2);
+      const tall = deriveAdVisualRecipe(shopItem, 2, 4);
+      seenFrames.add(small.frame);
+      seenPrices.add(small.priceStyle);
+      expect(wide.polarity).toBe(small.polarity);
+      expect(tall.polarity).toBe(small.polarity);
+      if (wide.polarity === 'pol-ink') {
+        wideInkCount += 1;
+      }
+    }
+    expect(seenFrames.size).toBe(4);
+    expect(seenPrices.size).toBe(3);
+    expect(wideInkCount).toBeGreaterThan(0);
+
+    // Same-SLD photo-less items also share one photo-less recipe.
+    const typoA = deriveAdVisualRecipe(
+      makeItem({ id: 'typo-a', image: null, link: 'https://www.atelier.fr/card-1' }),
+      2,
+      2,
+    );
+    const typoB = deriveAdVisualRecipe(
+      makeItem({ id: 'typo-b', image: null, link: 'https://m.atelier.fr/card-2' }),
+      2,
+      2,
+    );
+    expect(typoB).toEqual(typoA);
+  });
+
+  it('handles IPv4, IPv6, and single-label hosts safely without collapsing distinct addresses', () => {
+    const localA = deriveAdVisualRecipe(
+      makeItem({ id: 'loc-a', link: 'http://localhost:3000/a' }),
+      2,
+      2,
+    );
+    const localB = deriveAdVisualRecipe(
+      makeItem({ id: 'loc-b', link: 'http://localhost:4000/b' }),
+      2,
+      2,
+    );
+    expect(localB).toEqual(localA);
+
+    const v4A = deriveAdVisualRecipe(
+      makeItem({ id: 'v4-a', link: 'http://127.0.0.1:8080/a' }),
+      2,
+      2,
+    );
+    const v4B = deriveAdVisualRecipe(
+      makeItem({ id: 'v4-b', link: 'http://127.0.0.1:9090/b' }),
+      2,
+      2,
+    );
+    expect(v4B).toEqual(v4A);
+
+    const v6A = deriveAdVisualRecipe(
+      makeItem({ id: 'v6-a', link: 'http://[::1]:8080/a' }),
+      2,
+      2,
+    );
+    const v6B = deriveAdVisualRecipe(
+      makeItem({ id: 'v6-b', link: 'http://[::1]:9090/b' }),
+      2,
+      2,
+    );
+    expect(v6B).toEqual(v6A);
+
+    // Distinct IPs do not collapse to a shared numeric label like "0" or "1".
+    const distinctV4 = new Set(
+      Array.from({ length: 12 }, (_, i) =>
+        JSON.stringify(
+          deriveAdVisualRecipe(makeItem({ id: 'same-id', link: `http://10.0.${i}.1/x` }), 2, 2),
+        ),
+      ),
+    );
+    expect(distinctV4.size).toBeGreaterThan(1);
+  });
+
+  it('keeps card geometry strictly photo-driven for same-domain wide and tall items', () => {
+    const wide = makeItem({
+      id: 'same-shop-wide',
+      link: 'https://www.perfume-house.example/wide',
+      description: 'Wide bottle photo from the same shop.',
+      image: { kind: 'upload', url: '/u/pw.png', width: 1920, height: 960, bgColor: null, contentBox: null },
+    });
+    const tall = makeItem({
+      id: 'same-shop-tall',
+      link: 'https://m.perfume-house.example/tall',
+      description: 'Tall flacon photo from the same shop.',
+      image: { kind: 'upload', url: '/u/pt.png', width: 600, height: 1000, bgColor: null, contentBox: null },
+    });
+
+    const widePlaced = packBroadsheet([wide], 4, true).placed[0]!;
+    const tallPlaced = packBroadsheet([tall], 4, true).placed[0]!;
+    expect(widePlaced.layoutVariant).toBe('stacked');
+    expect((widePlaced.w === 3 && widePlaced.h === 2) || (widePlaced.w === 2 && widePlaced.h === 2)).toBe(true);
+    expect(
+      (tallPlaced.w === 3 && tallPlaced.h === 2 && tallPlaced.layoutVariant === 'split') ||
+        (tallPlaced.w === 2 && tallPlaced.h === 4),
+    ).toBe(true);
   });
 });

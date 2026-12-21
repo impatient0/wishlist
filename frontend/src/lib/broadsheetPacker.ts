@@ -929,12 +929,54 @@ const AD_FRAMES: readonly AdFrame[] = [
 
 const AD_PRICE_STYLES: readonly AdPriceStyle[] = ['flanked', 'ticket', 'ink'];
 
+const SECOND_LEVEL_TLDS = new Set([
+  'co',
+  'com',
+  'org',
+  'net',
+  'edu',
+  'gov',
+  'ac',
+  'ne',
+  'or',
+  'spb',
+  'msk',
+]);
+
+// DESIGN.md §5.2: normalize shop links to their second-level domain label so subdomains and regional TLDs share one finish.
+function extractShopDomainKey(rawUrl: string | null): string | null {
+  const link = extractSafeShopLink(rawUrl);
+  if (link === null) {
+    return null;
+  }
+  const host = link.host.replace(/\.+$/, '');
+  if (host.length === 0) {
+    return null;
+  }
+  if (host.startsWith('[') && host.endsWith(']')) {
+    return host;
+  }
+  const labels = host.split('.').filter((label) => label.length > 0);
+  if (labels.length <= 1 || labels.every((label) => /^\d+$/.test(label))) {
+    return host;
+  }
+  const tld = labels[labels.length - 1]!;
+  const sld = labels[labels.length - 2]!;
+  if (labels.length >= 3 && tld.length === 2 && SECOND_LEVEL_TLDS.has(sld)) {
+    return labels[labels.length - 3]!;
+  }
+  return sld;
+}
+
+// DESIGN.md §5.2: derive cosmetic finish from the shop SLD when present (falling back to item.id);
+// card spans, split/stacked layout, and photo framing stay strictly photo-driven.
 export function deriveAdVisualRecipe(
   item: PublicItemDto,
   w: SubSpan,
   h: SubSpan,
 ): AdVisualRecipe {
-  const hash = hashString(`${item.id}:ad`);
+  const domainKey = extractShopDomainKey(item.link);
+  const hash = hashString(domainKey !== null ? `domain:${domainKey}:ad` : `${item.id}:ad`);
   const hasPhoto = item.image !== null;
 
   let frame: AdFrame = AD_FRAMES[hash % AD_FRAMES.length]!;
@@ -952,7 +994,7 @@ export function deriveAdVisualRecipe(
     }
   } else {
     const pRoll = (hash >>> 4) % 9;
-    if (pRoll === 0 && w === 2 && h === 2) {
+    if (pRoll === 0) {
       polarity = 'pol-ink';
     } else if (pRoll === 1 || pRoll === 2) {
       ribbon = true;
