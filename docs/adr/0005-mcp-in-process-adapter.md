@@ -70,9 +70,9 @@ Every tool declares `readOnlyHint` and `destructiveHint`, and write tools return
 
 - **Browser session routes (`POST`/`DELETE /api/admin/session`):**
   Excluded because MCP carries its own Bearer credential.
-- **Binary image upload (`POST /api/admin/items/:id/image`):**
+- **Local item image endpoints (`POST /api/admin/items/:id/image` and `DELETE /api/admin/items/:id/image`):**
   Excluded from MCP;
-  agents set or clear external `imageUrl` via `create_item`/`update_item`, while local file uploads stay in the browser UI.
+  agents set or clear external `imageUrl` (or clear an existing uploaded image via `imageUrl: null`) through `create_item` and `update_item`, while binary file upload and dedicated image-clear routes stay in the browser UI.
 - **Force-deleting reserved items (`?force=true`):**
   Excluded from MCP so an autonomous agent can never override the reserved-gift protection without the owner explicitly confirming in the web UI.
 - **Manual FX refresh trigger (`POST /api/admin/currencies/refresh`):**

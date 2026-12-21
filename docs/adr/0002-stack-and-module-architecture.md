@@ -61,7 +61,7 @@ scripts/
 tests/                          # Deterministic integration & unit tests (node --test)
 ```
 
-- Cross-module reads or checks must cross explicit service interfaces injected in server wiring rather than importing another module's repository directly.
+- Cross-module reads or checks must cross explicit service interfaces or synchronous predicates injected in server wiring (including single-transaction guards such as `isItemReserved` inside `BEGIN IMMEDIATE` per [ADR 0004](0004-auth-privacy-and-reservations.md)) rather than importing another module's repository or querying another module's tables directly.
 - Shared JSON Schema definitions live inside each domain module (`schemas.ts`) and feed both Fastify route validation and MCP tool schemas ([ADR 0005](0005-mcp-in-process-adapter.md)).
 
 ### Uniform Error Contract
@@ -77,7 +77,7 @@ All HTTP error responses return JSON with a machine-readable `code` and human-re
 }
 ```
 
-Canonical codes: `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`, `ITEM_RESERVED`, `ALREADY_RESERVED`, `CONFLICT`, `RATE_LIMITED`, `FX_UNAVAILABLE`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`.
+Canonical codes: `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `VALIDATION_ERROR`, `ITEM_RESERVED`, `ALREADY_RESERVED`, `CONFLICT`, `RATE_LIMITED`, `FX_UNAVAILABLE`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`.
 
 ### Environment Configuration
 

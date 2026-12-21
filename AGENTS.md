@@ -194,6 +194,11 @@ Personal single-owner wishlist web app with dynamic/manual shareable views, mult
   All `/v/*` and `/api/public/views/*` responses must include `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer`, and reserve/unreserve endpoints must verify item membership in the target view slug.
 - **Deterministic tests:**
   Tests must use in-memory or temporary SQLite databases, Fastify `app.inject()`, an injected fixed `Clock`, and an injected stub FX fetcher — never live network calls, real wall-clock dependencies, or bound TCP ports.
+- **Fastify decorators:**
+  Only register `app.decorate` and `app.decorateRequest` properties consumed by production code in `src/`;
+  tests must exercise HTTP or MCP routes or construct services in test helpers rather than reading test-only decorators.
+- **Frontend error prefix (`☞`):**
+  Store bare error copy in `frontend/src/lib/i18n.ts` and prepend `☞ ` only at inline field or alert error render sites ([DESIGN.md](docs/DESIGN.md)), never in teleprinter toasts.
 - **Accepted ADRs govern contracts:**
   Workers may implement only contracts explicitly documented in [ADR 0002](docs/adr/0002-stack-and-module-architecture.md) through [ADR 0008](docs/adr/0008-automated-ssh-deployment.md);
   any schema, wire route, deployment-descriptor, or security-boundary change outside those ADRs requires stopping for human approval per `.rig/rules/contract-change-gate.md`.

@@ -49,6 +49,7 @@ The visual system itself is governed by [DESIGN.md](../DESIGN.md).
 - `GET /` replaces the current `{ service: 'wishlist' }` JSON body with the static SPA shell, keeping its `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer` headers;
   the shell discloses no items, view names, or slugs ([ADR 0004](0004-auth-privacy-and-reservations.md)).
 - Every `/v/*` HTML response carries `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer` ([ADR 0004](0004-auth-privacy-and-reservations.md)).
+- Every `/admin` and `/admin/*` HTML response carries `Referrer-Policy: same-origin`, and the shared SPA `frontend/index.html` omits any global `no-referrer` meta tag so public routes remain `no-referrer` while cookie-authenticated `/api/admin/*` writes retain the `Referer` CSRF fallback from [ADR 0004](0004-auth-privacy-and-reservations.md).
 - Local development runs the Vite dev server with a proxy for `/api`, `/uploads`, and `/mcp` to the Fastify process.
 
 ### Verification Gates
