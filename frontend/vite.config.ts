@@ -26,5 +26,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    // Allow Vitest to load raw fonts.css instead of stubbing ?raw CSS imports to "".
+    css: {
+      include: [/\/src\/fonts\.css\?raw$/],
+    },
   },
 });
