@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ColophonFooter } from './components/ColophonFooter';
-import { LangToggle, ModeToggle } from './components/LangModeToggles';
+import { MastheadNotice } from './components/MastheadNotice';
 import { Specks } from './components/Specks';
 import { Toast } from './components/Toast';
-import { formatLongDate } from './lib/format';
 import { getDictionary } from './lib/i18n';
 import {
   applyDocumentPrefs,
@@ -113,22 +111,15 @@ export function App({ initialRecoveryCode: bootRecoveryCode }: AppProps) {
       case 'notFound': {
         const dict = getDictionary(locale);
         return (
-          <main className="px-4 py-20 flex justify-center">
-            <div className="w-full max-w-[560px] text-center">
-              <div className="flex flex-wrap items-center justify-between gap-3 t-label t-ink2 pb-2">
-                <span>{formatLongDate(new Date(), locale)}</span>
-                <span className="inline-flex items-center gap-3">
-                  <LangToggle locale={locale} onToggle={toggleLocale} />
-                  <ModeToggle locale={locale} mode={mode} onToggle={toggleMode} />
-                </span>
-              </div>
-              <div className="oxford" />
-              <h1 className="t-display-900 masthead-title">{dict.notFoundHead}</h1>
-              <div className="oxford" />
-              <p className="italic text-[17px] pt-5 mx-auto max-w-[52ch]">{dict.notFoundBody}</p>
-              <ColophonFooter locale={locale} showApprox={false} />
-            </div>
-          </main>
+          <MastheadNotice
+            date={new Date()}
+            locale={locale}
+            mode={mode}
+            heading={dict.notFoundHead}
+            body={dict.notFoundBody}
+            onToggleLocale={toggleLocale}
+            onToggleMode={toggleMode}
+          />
         );
       }
     }

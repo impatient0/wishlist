@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ColophonFooter } from '../components/ColophonFooter';
 import { ItemEntry } from '../components/ItemEntry';
 import { LangToggle, ModeToggle } from '../components/LangModeToggles';
+import { MastheadNotice } from '../components/MastheadNotice';
 import { RecoveryModal } from '../components/RecoveryModal';
 import { RecoverySticker } from '../components/RecoverySticker';
 import {
@@ -313,55 +314,42 @@ export function PublicViewPage({
 
   if (loadState === 'notFound') {
     return (
-      <main className="px-4 py-20 flex justify-center">
-        <div className="w-full max-w-[560px] text-center">
-          <div className="flex flex-wrap items-center justify-between gap-3 t-label t-ink2 pb-2">
-            <span>{formatLongDate(today, locale)}</span>
-            <span className="inline-flex items-center gap-3">
-              <LangToggle locale={locale} onToggle={onToggleLocale} />
-              <ModeToggle locale={locale} mode={mode} onToggle={onToggleMode} />
-            </span>
-          </div>
-          <div className="oxford" />
-          <h1 className="t-display-900 masthead-title">{dict.notFoundHead}</h1>
-          <div className="oxford" />
-          <p className="italic text-[17px] pt-5 mx-auto max-w-[52ch]">{dict.notFoundBody}</p>
-          <ColophonFooter locale={locale} showApprox={false} />
-        </div>
-      </main>
+      <MastheadNotice
+        date={today}
+        locale={locale}
+        mode={mode}
+        heading={dict.notFoundHead}
+        body={dict.notFoundBody}
+        onToggleLocale={onToggleLocale}
+        onToggleMode={onToggleMode}
+      />
     );
   }
 
   if (loadState === 'error') {
     return (
-      <main className="px-4 py-20 flex justify-center">
-        <div className="w-full max-w-[560px] text-center">
-          <div className="flex flex-wrap items-center justify-between gap-3 t-label t-ink2 pb-2">
-            <span>{formatLongDate(today, locale)}</span>
-            <span className="inline-flex items-center gap-3">
-              <LangToggle locale={locale} onToggle={onToggleLocale} />
-              <ModeToggle locale={locale} mode={mode} onToggle={onToggleMode} />
-            </span>
-          </div>
-          <div className="oxford" />
-          <h1 className="t-display-900 masthead-title">{dict.loadErrorHead}</h1>
-          <div className="oxford" />
-          <p className="italic text-[17px] pt-5 mx-auto max-w-[52ch]">{dict.loadErrorBody}</p>
-          <div className="mt-6">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setLoadState('loading');
-                void loadView(activeCurrencyRef.current);
-              }}
-            >
-              {dict.retry}
-            </button>
-          </div>
-          <ColophonFooter locale={locale} showApprox={false} />
+      <MastheadNotice
+        date={today}
+        locale={locale}
+        mode={mode}
+        heading={dict.loadErrorHead}
+        body={dict.loadErrorBody}
+        onToggleLocale={onToggleLocale}
+        onToggleMode={onToggleMode}
+      >
+        <div className="mt-6">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setLoadState('loading');
+              void loadView(activeCurrencyRef.current);
+            }}
+          >
+            {dict.retry}
+          </button>
         </div>
-      </main>
+      </MastheadNotice>
     );
   }
 
