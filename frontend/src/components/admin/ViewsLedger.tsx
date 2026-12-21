@@ -92,7 +92,7 @@ export function ViewsLedger({
                     href={view.shareUrl}
                     target="_blank"
                     rel="noreferrer noopener"
-                    className="link link-plain link-inline t-mono text-[12px] t-ink2 break-all"
+                    className="link link-plain t-mono text-[12px] t-ink2 break-all"
                   >
                     {view.shareUrl} ↗
                   </a>
