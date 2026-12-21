@@ -621,6 +621,83 @@
   box-shadow: 2px 2px 0 var(--ink);
 }
 
+/* DESIGN.md §5.7: non-blocking top-pinned perforated recovery slip (zero layout shift). */
+.recovery-slip-anchor {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.recovery-slip-anchor > .sticker {
+  pointer-events: auto;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.recovery-slip-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px 12px;
+}
+
+.recovery-slip-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.btn-icon {
+  min-width: 44px;
+  padding: 0;
+}
+
+.recovery-slip-close {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: none;
+}
+
+.recovery-icon-copy {
+  width: 19px;
+  height: 19px;
+  display: block;
+}
+
+.recovery-icon-scissors {
+  width: 21px;
+  height: 21px;
+  display: block;
+}
+
+@media (min-width: 640px) {
+  .recovery-slip-anchor {
+    top: 14px;
+    left: auto;
+    right: 14px;
+    width: max-content;
+    max-width: calc(100vw - 28px);
+  }
+
+  .recovery-slip-body {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 12px;
+  }
+}
+
 .perf {
   position: relative;
   height: 10px;
@@ -1099,8 +1176,34 @@ select.select-field::picker-icon {
   }
 
   .link:hover,
-  .modal-close:hover {
+  .modal-close:hover,
+  .recovery-slip-close:hover {
     color: var(--vermilion);
+  }
+
+  .recovery-slip-btn {
+    min-height: 32px;
+    padding: 0 10px;
+  }
+
+  .btn-icon {
+    min-width: 32px;
+    padding: 0;
+  }
+
+  .recovery-slip-close {
+    min-width: 34px;
+    min-height: 32px;
+  }
+
+  .recovery-icon-copy {
+    width: 16px;
+    height: 16px;
+  }
+
+  .recovery-icon-scissors {
+    width: 18px;
+    height: 18px;
   }
 
   .tab {
