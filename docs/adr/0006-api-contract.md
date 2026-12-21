@@ -22,9 +22,11 @@ This ADR locks the exact HTTP endpoints, DTO shapes, status codes, and headers s
 { "amount": 2999.5, "currency": "RUB" }
 
 // ItemImage (nullable)
-{ "kind": "upload", "url": "/uploads/550e8400-e29b-41d4-a716-446655440000.webp" }
+// width and height are nullable positive integers persisted on local uploads (ADR 0003);
+// external URLs and unmeasured legacy uploads carry null for both.
+{ "kind": "upload", "url": "/uploads/550e8400-e29b-41d4-a716-446655440000.webp", "width": 1200, "height": 800 }
 // or
-{ "kind": "url", "url": "https://example.com/item.jpg" }
+{ "kind": "url", "url": "https://example.com/item.jpg", "width": null, "height": null }
 
 // AdminItem (NEVER includes reservation status — ADR 0004)
 {
@@ -34,7 +36,7 @@ This ADR locks the exact HTTP endpoints, DTO shapes, status codes, and headers s
   "link": "https://example.com/kb",
   "price": { "amount": 12000, "currency": "RUB" },
   "tags": ["tech", "desk"],
-  "image": { "kind": "upload", "url": "/uploads/..." },
+  "image": { "kind": "upload", "url": "/uploads/...", "width": 1200, "height": 800 },
   "archivedAt": null,
   "createdAt": "2026-12-20T12:00:00.000Z",
   "updatedAt": "2026-12-20T12:00:00.000Z"
@@ -49,7 +51,7 @@ This ADR locks the exact HTTP endpoints, DTO shapes, status codes, and headers s
   "price": { "amount": 12000, "currency": "RUB" },
   "convertedPrice": { "amount": 125.4, "currency": "USD" },
   "tags": ["tech", "desk"],
-  "image": { "kind": "upload", "url": "/uploads/..." },
+  "image": { "kind": "upload", "url": "/uploads/...", "width": 1200, "height": 800 },
   "reservationStatus": "available"
 }
 // convertedPrice is null when item.price is null or no ?currency= conversion was requested.

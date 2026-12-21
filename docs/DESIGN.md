@@ -11,8 +11,8 @@ this document is the normative visual reference for the root (`/`), public share
 ## 1. Direction
 
 The app looks like a printed object, not a software product.
-The public share page is the **front page of a small broadsheet**:
-masthead, dateline, ruled columns, classified-style entries.
+The public share page is the **front page & display-ad sheet of a small broadsheet**:
+masthead, dateline, modular guttered vintage advertisement boxes, varied printer's rules, occasional ink-block polarity, and typographic notices.
 The owner admin is the **planner / ledger** of the same publication:
 numbered ruled rows, dates in the margin, a pen-ink margin line.
 Both share one token set, one type system, and one component kit;
@@ -22,8 +22,8 @@ Guiding principles:
 
 1. **Ink on paper.**
    High contrast, flat colour, no gradients, no blur, no soft shadows, no translucency-as-decoration.
-2. **Rules, not boxes.**
-   Structure comes from 1px ink rules on a shared grid, not from floating cards with gaps.
+2. **Ink rules and press boxes, not floating SaaS cards.**
+   Structure comes from crisp 1px–3px ink rules on a modular broadsheet lattice — tight paper gutters separating bordered display ads on `/v/:slug`, and shared hairline rows in the `/admin` ledger — never rounded floating cards with soft elevation shadows.
 3. **Square corners everywhere.**
    `border-radius: 0` on every element, with no exceptions in production CSS.
 4. **One spot colour with one meaning.**
@@ -68,10 +68,10 @@ All faces are self-hosted (OFL) with `latin`, `latin-ext`, and `cyrillic` subset
 
 | Role | Face | Sizes | Notes |
 | :--- | :--- | :--- | :--- |
-| Display | Playfair Display (700, 900, 700 italic) | ≥ 20px only | Mastheads, page titles, item names, modal titles |
-| Body | PT Serif (400, 700, 400 italic) | 15–17px body, 13px captions | Descriptions, ledes, form text, buttons |
-| Labels | PT Serif 700, uppercase, `letter-spacing: 0.08em` | 12px | Section labels, tab labels, datelines |
-| Figures | JetBrains Mono (400, 700) | 13–16px | Prices, recovery codes, slugs, item numbers, stamps, toasts |
+| Display | Playfair Display (700, 900, 700 italic) | ≥ 20px only | Mastheads, page titles, wide/tall desktop ad titles, no-photo display ads, modal titles |
+| Body | PT Serif (400, 700, 400 italic) | 12–17px (14–17px compact card titles & body, 12–13px inline snippets & captions) | Compact card titles, descriptions, ledes, form text, buttons |
+| Labels | PT Serif 700, uppercase, `letter-spacing: 0.08em` | 12px | Section labels, tab labels, rubric kickers, datelines |
+| Figures | JetBrains Mono (400, 700) | 12–17px | Prices, recovery codes, slugs, item numbers, stamps, toasts |
 
 Rules:
 
@@ -84,22 +84,41 @@ Rules:
 
 ## 4. Grid, Rules, and Layout
 
-- **Content column:**
-  max width 1200px, centred, 24px side padding (16px below 640px).
+- **Content sheet:**
+  public share pages (`/v/:slug`) widen to `max-width: 1760px`, centred, with `10px` side padding below `640px`, `24px` from `640px` to `1439px`, and `34px` from `1440px` upward;
+  masthead prose (view description lede) stays constrained to `max-width: 72ch`.
+  The `/admin` planner/ledger and root `/` notice keep `max-width: 1200px` for comfortable reading and form ergonomics.
 - **Rules:**
-  structural lines are `1px solid var(--ink)`.
+  structural lines are `1px solid var(--ink)` (with `2px`–`3px` accents on vintage display-ad frames and Oxford rules).
   Planner ruling (admin ledger background lines) uses `--rule-faint`.
 - **Masthead rule:**
   an Oxford rule under every masthead — `3px solid var(--ink)`, 2px gap, `1px solid var(--ink)` (heavy over hairline).
-- **Shared-border item grid:**
-  items tile with **zero gap**;
-  the grid draws its outer top/left rule and every cell draws its right/bottom rule, so adjacent entries share one 1px line like newspaper columns.
-  Responsive breakpoints (driven by real CSS media/container queries, never locked):
-  1 column below 640px, 2 columns from 640px to 1023px, and 3 columns from 1024px.
-  The toolbar (availability tabs + currency strip) stacks cleanly below 760px;
-  admin ledger rows stack below 860px, and the view builder stacks above its live preview below 900px.
+- **Modular half-cell broadsheet ad-grid (public `/v/:slug`):**
+  items tile as guttered vintage display-ad boxes (`8px` gap below `640px`, `10px` from `640px` to `1359px`, `11px` from `1360px` upward) on a `2C` half-cell CSS Grid sub-lattice (`4 / 6 / 8 / 10 / 12` equal sub-columns) with uniform half-row tracks (`grid-auto-rows`: `132px` below `640px`, `146px` from `640px` to `1359px`, `148px` from `1360px` upward).
+  Logical column breakpoints (driven by real responsive viewport widths, never locked):
+  2 columns below `640px`, 3 columns from `640px` to `1023px`, 4 columns from `1024px` to `1359px`, 5 columns from `1360px` to `1679px`, and 6 columns from `1680px`.
+  - **Mobile (`< 640px`, 2 columns / 4 sub-tracks):**
+    cards allow vertical stretching only, at `1×` (`2×2` sub-cells) or `1.5×` (`2×3` sub-cells);
+    no horizontal spanning and no `2×` vertical stretching on mobile.
+    Cards pack shortest-column-first across the 2 columns (rows may misalign naturally, with zero internal gaps and optional `1×`/`1.5×` bottom-edge balancing when `N >= 2`).
+  - **Desktop (`>= 640px`, 3–6 columns / `2C` sub-tracks):**
+    cards support `1×`, `1.5×`, and `2×` spans in both axes — `1×1` (`2×2`), `1.5×1` (`3×2`), `2×1` (`4×2`), `1×1.5` (`2×3`), and `1×2` (`2×4`), allowing `1.5×1.5` (`3×3`) or `2×1.5` (`4×3`) only as tail-squaring adjustments.
+    A deterministic pure-TypeScript skyline packer computes explicit `grid-column` / `grid-row` placements synchronously on render while enforcing the **no-width-1-valley invariant** (zero internal holes) and a bounded tail search targeting a **best-effort razor-straight bottom edge** for `N >= cols`.
+    When `N < cols` (tiny filtered rubrics), fall back to natural left-aligned placement without stretching items across the full sheet.
+  - **Preferred aspect & content mapping (zero layout shift):**
+    derived synchronously from persisted `image.width` / `image.height` ([ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0006](adr/0006-api-contract.md)):
+    `w/h >= 1.70` prefers `2×1`;
+    `1.35 <= w/h < 1.70` prefers `1.5×1`;
+    `w/h <= 0.68` prefers `1×2` (`1×1.5` on mobile);
+    `0.68 < w/h <= 0.85` prefers `1×1.5`;
+    `0.85 < w/h < 1.35` prefers `1×1`.
+    When `image` is null, prefer `1×1` (typographic display ad).
+    When `image` is an external URL (or unmeasured) with null dimensions, prefer `1.5×1` on desktop when `description.trim().length >= 90`, and `1×1` otherwise.
+- **Responsive toolbars & admin layouts:**
+  the public toolbar (availability tabs + currency strip) stacks cleanly below `780px`;
+  admin ledger rows stack below `860px`, and the view builder stacks above its live preview below `900px`.
 - **Spacing scale:**
-  multiples of 4px (4, 8, 12, 16, 24, 32, 48).
+  multiples of 4px (4, 8, 12, 16, 24, 32, 48), with tight 8–11px ad-sheet gutters.
 - **Corners:**
   0 everywhere.
 - **Elevation:**
@@ -112,33 +131,53 @@ Rules:
 - **Top folio strip** (labels style, `--ink-2`):
   localized date on the left (e.g. «20 декабря 2026»), «Частное издание» / "Private edition" in the centre on desktop, and the **corner tear-off coupon stub** pinned to the top-right corner (see [Perforated Recovery Stub & Sticker](#57-perforated-recovery-stub--sticker)).
 - **Title:**
-  the view name in Playfair Display 900, 40–56px desktop / 30–36px mobile, centred, framed above and below by Oxford rules.
+  the view name in Playfair Display 900, 42–52px desktop / 28px mobile (tighter 10px vertical padding below `640px` so the first ad row sits above the fold), centred, framed above and below by Oxford rules.
 - **Broadsheet sub-bar:**
-  a tight single-ruled bar directly beneath the lower Oxford rule placing the **item count and optional budget bounds directly in the centre** along the eye's vertical path beneath the title (e.g. «6 позиций» or «Бюджет · до 3 000 ₽ · 4 позиции» in JetBrains Mono), flanked by the language toggle (`РУС / ENG`) on the left and the theme toggle (`День / Ночь`) on the right.
+  a tight single-row, single-ruled bar directly beneath the lower Oxford rule on both mobile and desktop (`1fr auto 1fr`) placing the **item count and optional budget bounds directly in the centre** along the eye's vertical path beneath the title (e.g. «6 позиций» or «Бюджет · до 3 000 ₽ · 4 позиции» in JetBrains Mono), flanked by the language toggle (`РУС / ENG`) on the left and the theme toggle (`День / Ночь`) on the right.
 - **Lede (optional):**
-  rendered **only** when `view.description` is non-empty — PT Serif italic, 17px, centred, `max-width: 72ch` with `text-wrap: balance`.
+  rendered **only** when `view.description` is non-empty — PT Serif italic, 16–17px desktop / 14.5px mobile, centred, `max-width: 72ch` with `text-wrap: balance`.
   When `view.description` is blank, omit the lede block completely.
 - **Footer (book colophon):**
   beneath an Oxford rule, plain editorial copy with zero technical jargon:
   «Частный список · доступ по прямой ссылке» / "Private list · direct link only" on the left, and the printer's imprint on the right — «Набрано `impatient0` · § `<year>`» / "Typeset by `impatient0` · § `<year>`" (with `impatient0` set in lowercase JetBrains Mono 700, prefixing «Курсы ориентировочные · » / "Converted prices are approximate · " only when a display currency is active; never display upstream FX provider names, refresh timestamps, or HTTP header details).
 
-### 5.2 Item Entry (public grid cell)
+### 5.2 Item Entry (public vintage broadsheet ad card)
 
-Top to bottom:
+Each grid entry is a compact, guttered vintage newspaper advertisement box acting as a single full-card button that opens the [Catalogue Slip Modal](#510-modals--toasts) (no inline 1-click Reserve button and no fixed-height `.action-slot` on grid cards).
+Sequential `№ XX` numbers are omitted from public grid cards so small packer lookahead swaps never read as out of order;
+cards carry a `§ <first-tag>` rubric kicker instead.
 
-1. **Number & rubric** — `№ 01` in JetBrains Mono 12px (`--ink-2`) on the left, first tag in labels style on the right.
-2. **Photo or placeholder plate** — 4:3, `object-fit: cover`, framed by a 1px ink rule, followed by a uniform-height caption line in labels style showing the shop domain + ` ↗` (outbound link with `rel="noreferrer noopener"`).
-   Items without a photo render a framed 4:3 **placeholder plate** on `--paper-sunk` with subtle diagonal ink hatching, corner crop marks, and a centred typographic label (`№ 05 · БЕЗ ФОТО` / `№ 05 · NO PHOTO`) so every row in the grid stays horizontally aligned.
-   See [Photo Treatment](#54-photo-treatment).
-3. **Name** — Playfair Display 700, 20–22px, spanning the full width of the cell so titles never collide with prices.
-4. **Price** — on its own dedicated line directly beneath the name:
-   JetBrains Mono 700, 16px;
-   when a display currency is chosen, show `≈ 125 $` followed inline by `· 12 000 ₽` in `--ink-2` 13px.
-   Items without a price show «Любой бюджет» / "Any budget" in labels style on the same line.
-5. **Description** — PT Serif 15px, `--ink-2`.
-6. **Tags** — inline `#tag` runs in PT Serif 700, 12px, `--ink-2`, `letter-spacing: 0.02em`, preserving original owner casing (see [Localization](#9-localization)), separated by ` · ` (no chips, no borders).
-7. **Fixed-height action slot** — pinned to the cell bottom with a fixed `min-height` (`104px` desktop, `112px` touch), vertically centred, holding either the full-width primary button (see [Buttons](#55-buttons)) or the reservation stamp (see [Rubber Stamps](#56-rubber-stamps)).
-   The fixed slot height guarantees zero vertical layout shift across the card or its neighbours when reserving or cancelling.
+Programmatic vintage variety is derived deterministically from `hash(item.id)` (stable across reloads, using only the canonical colour tokens and `border-radius: 0`, with every font size ≥ 12px):
+
+- **Four printer's frame styles** (corner-square frames are explicitly excluded):
+  1. **Single rule** (`1px solid var(--ink)`, ~40% of cards as quiet breathing room).
+  2. **Double hairline** (`2px solid var(--ink)` outer + `3px` inset `1px` inner rule).
+  3. **Oxford bars** (`3px solid var(--ink)` top and bottom bars + `1px` inner top/bottom hairlines, `1px` sides).
+  4. **Dashed coupon** (`1px solid var(--ink)` outer + `3px` inset `1.5px dashed` inner rule).
+- **Polarity & header ribbons:**
+  - Most cards sit on `--paper` with `--ink` text;
+    roughly 1 in 4 cards sets its rubric kicker inside a solid inverted **header ribbon** (`--card-fg` fill, `--card-bg` uppercase text).
+  - Roughly 1 in 9 `1×1` photo cards and ~50% of photo-less cards use **Ink-Block polarity**:
+    in light mode (`data-mode="light"`), `--card-bg` flips to `--ink` with `--paper` ink and a `--paper` inner rule;
+    in dark mode (`data-mode="dark"`), ink-block cards soften to `--paper-sunk` with a `2px solid var(--ink)` outer border so dark mode never renders blinding cream slabs.
+- **Compositions by card shape & photo presence:**
+  - **`1×1` photo card:**
+    alternates deterministically between **catalogue** (rubric → flexing photo plate → left-aligned PT Serif 700 14–15px title clamped to 2 lines) and **vintage poster** (rubric → centred title → flexing photo plate).
+    Both show an **inline clamped description snippet** (2 lines of PT Serif 12–13px, shown on both mobile and desktop whenever `item.description` is non-empty) and a bottom price callout (plus subtle shop host `domain ↗` when space allows).
+    The photo plate uses `flex: 1 1 0; min-height: 76px; object-fit: cover` inside the fixed half-row track so cards without descriptions give extra room to the photo instead of leaving dead whitespace.
+  - **`1.5×1` & `2×1` wide banner cards (desktop):**
+    horizontal split — flexing photo plate on the left (44–47% width) beside a right column holding the rubric kicker, Playfair Display 700 headline (≥ 20px; or PT Serif 700 17px if a narrow tablet column prevents 20px fit), **3–5 lines of clamped description**, price callout, and shop host.
+  - **`1×1.5` & `1×2` tall column cards:**
+    rubric kicker + centred headline at top (PT Serif 700 16–17px on mobile / `1×1.5`, Playfair Display 700 20px on desktop `1×2`), flexing portrait photo plate, **3–4 lines of clamped description**, and centred price callout.
+  - **Photo-less items (`image === null`):**
+    rendered as bold **Typographic Display Ads** rather than empty placeholders — `— § —` ornament, centred Playfair Display 900 title (20–22px), short Oxford rule, up to 4 lines of PT Serif italic description, and a centred price callout.
+    The hatched `PlaceholderPlate` remains the fallback when a configured photo fails to load and for admin thumbnails.
+- **Three vintage price callouts** (JetBrains Mono 700 tabular figures, ≥ 12px; converted prices show `≈ 125 $` + `· 12 000 ₽`, unpriced items show «Любой бюджет» / "Any budget"):
+  hairline-flanked centred (`── 7 500 ₽ ──`), sunken `--card-sunk` price ticket (`1px` border), or inverted `--card-fg` price tag.
+- **Fine-pointer hover:**
+  cards lift with an instant `translate(-2px, -2px)` and `3px 3px 0 var(--ink)` hard offset (`var(--vermilion)` on light-mode ink-block cards) while photos colourise per [Photo Treatment](#54-photo-treatment).
+- **Reservation signal on grid cards:**
+  reserved cards display a compact distressed rubber stamp on a crisp opaque `--paper` backing slip (hard `2px` offset in `--vermilion` for `reserved_by_me` or `--ink` for `reserved_by_other`) centred over the photo plate — or inline above the price callout on reserved photo-less cards — so the stamp stays legible over any photo colour and never covers the item name or price.
 
 ### 5.3 Ledger Row (admin)
 
@@ -156,7 +195,7 @@ Top to bottom:
 - On all other devices (touch phones, tablets, touch laptops) photos always render in colour.
 - Photos of items `reserved_by_other` stay greyscale on every device, as a secondary "unavailable" signal next to the stamp.
 - Admin thumbnails are always in colour (the owner needs to identify items).
-- Missing or failed images fall back to the 4:3 placeholder plate, never to a broken-image icon.
+- Missing or failed images fall back to the hatched placeholder plate, never to a broken-image icon (items with `image === null` on `/v/:slug` render typographic display ads per [Item Entry](#52-item-entry-public-vintage-broadsheet-ad-card)).
 
 ### 5.5 Buttons
 
@@ -187,15 +226,18 @@ Reservation state on public entries is shown with an ink rubber stamp replacing 
 
 Construction:
 
-- JetBrains Mono 700 uppercase, `letter-spacing: 0.14em`, 15px, `padding: 9px 16px`, framed by a heavy outer border (`3px solid currentColor`) and a distinct inset inner rule (`1.5px solid currentColor` with a 3px gap).
+- **Full-size stamp (Catalogue Slip modal footer):**
+  JetBrains Mono 700 uppercase, `letter-spacing: 0.14em`, 15px (`13px` on `< 640px` mobile footer), `padding: 8px 14px`, framed by a heavy outer border (`3px solid currentColor`) and a distinct inset inner rule (`1.5px solid currentColor` with a 3px gap).
+- **Compact plate stamp (public grid cards):**
+  JetBrains Mono 700 uppercase, `letter-spacing: 0.09em`, `12px` (never below the 12px minimum), `border: 2px solid currentColor`, `padding: 4px 7px`, mounted on a solid `--paper` backing slip (`padding: 2px`, hard `2px` shadow in `--vermilion` for `reserved_by_me` or `--ink` for `reserved_by_other`) so contrast stays WCAG-compliant over any photograph.
 - **Natural position & rotation jitter:**
-  derive rotation (`−8°` to `−2.5°` or `+2.5°` to `+8°`, skipping near-horizontal angles) and subtle translation (`dx` in `±14px`, `dy` in `±4px`) deterministically from `hash(item.id)` so stamps look hand-pressed across cards yet stay stable across reloads.
+  derive rotation (`−8°` to `−2.5°` or `+2.5°` to `+8°`, skipping near-horizontal angles) and subtle translation (`dx` in `±14px`, `dy` in `±4px`; `0` translation on compact plate stamps) deterministically from `hash(item.id)` so stamps look hand-pressed across cards yet stay stable across reloads.
 - **Ink dirt mask:**
   a deterministic procedural SVG alpha-cutout mask (crisp paper-tooth micro-specks plus subtle, small dry-pressure patches that keep overall stamp density strong, with no `<filter>` dependency so it renders reliably across Chrome, Safari, and Telegram WebView) applied via `mask-image` gives visibly distressed rubber-stamp ink texture across borders and letter strokes while preserving bold legibility.
   Ship a fixed set of 6 mask variants and select one by hashing the item ID, so stamps on one page never look identical.
   No raster texture files.
 - A stamp never covers the item name or price;
-  it sits inside the fixed-height action slot at the bottom of the entry.
+  on grid cards it sits over the photo plate (or inline above the price on photo-less ads), and inside the Catalogue Slip it sits in the pinned action footer.
 - Accessibility: the stamp text is real text, with the full status conveyed in the accessible name.
 
 ### 5.7 Perforated Recovery Stub & Sticker
@@ -240,8 +282,19 @@ Construction:
 
 ### 5.10 Modals & Toasts
 
-- Modal: `--paper` slip, 1px `--ink` border, Oxford rule under the title, `box-shadow: 6px 6px 0 var(--ink)`, max width 520px;
+- **Standard Modal:**
+  `--paper` slip, 1px `--ink` border, Oxford rule under the title, `box-shadow: 6px 6px 0 var(--ink)`, max width 520px;
   backdrop uses `--ink` at 45% in light mode and `--paper` at 72% in dark mode, with no blur.
+- **Catalogue Slip Modal (public item detail, reservation & shop link):**
+  opened by clicking or tapping any public ad card, using a 3-zone flex layout (pinned header, scrollable body, pinned action footer) that adapts between desktop and mobile:
+  - **Desktop (`>= 640px`):**
+    centred `--paper` modal (`max-width: 540px`, `max-height: 88dvh`, `1px solid var(--ink)`, `box-shadow: 6px 6px 0 var(--ink)`).
+    Pinned header displays the `#tag` rubric kicker, Playfair Display 700 24px title, `✕` close button, and Oxford rule.
+    Scrollable body holds a height-capped (`270px`), `object-fit: contain` photo frame on `--paper-sunk` (so portrait and panoramic photos render uncropped), a ruled price bar with the outbound shop link button (`domain ↗`, `rel="noreferrer noopener"`), the full uncut description in PT Serif 15.5px, and all inline `#tags`.
+    Pinned footer holds either the full-width primary «Забронировать» / "Reserve" button or the full-size hand-pressed [Rubber Stamp](#56-rubber-stamps) (plus «Отменить бронь» / "Cancel reservation" for `reserved_by_me`).
+  - **Mobile (`< 640px`):**
+    full-width **docked bottom editorial sheet** (`max-height: 88dvh`, `border-top: 3px solid var(--ink)`, `1px` side borders, square corners, zero shadow) so the modal fits completely inside narrow phone screens:
+    pinned compact header (Playfair Display 700 20px title + 44×44 `✕` + Oxford rule), scrollable body with a height-capped `contain`-fit photo plate (`height: min(30dvh, 195px)`), compact price + shop button row, full description + `#tags`, and a **pinned thumb-zone action footer** keeping Reserve or Stamp + Cancel always visible without scrolling.
 - The `409 ITEM_RESERVED` guard modal has a `--vermilion` labels-style kicker («ВНИМАНИЕ» / "WARNING"), offers «В архив» (primary) and «Удалить всё равно» (destructive), and maps to `DELETE ...?force=true` only on explicit confirmation ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)).
 - Toast: a teleprinter strip — `--ink` fill, `--paper` text, JetBrains Mono 13px, bottom-centre, auto-dismiss after 3s, announced via `aria-live="polite"`.
 
@@ -254,7 +307,7 @@ It renders no data, no view names, and no link to `/admin` ([ADR 0004](adr/0004-
 
 - **Paper texture:**
   none on the page surface.
-  Up to 4 faint ink specks/blots (inline SVG, `--ink` at 6% light / 3% dark) sit at fixed positions in the outer page margins only, never behind text, and are hidden below 1280px viewport width.
+  Up to 4 faint ink specks/blots (inline SVG, `--ink` at 6% light / 3% dark) sit at fixed positions in the outer page margins only, never behind text, and are hidden below 1920px viewport width so they never overlap the widened `1760px` broadsheet.
 - **Glyphs (allowed):**
   `№`, `§`, `☞`, `✂`, `↗`, `←`, `⌘`, `≈`, `✕`, `↻`, `▾`, `·`, `—`, `«»`.
   Use inline SVG if a glyph is missing from the font stack.
@@ -315,3 +368,18 @@ These checks keep autonomous slices from drifting back to generic SaaS defaults:
 - **Global scissors close icon across all modals:**
   Rejected because scissors can read as "cut" on admin forms and delete-guard modals that lack a perforation;
   the scissors-cross dismiss icon stays exclusive to the perforated recovery slip while general modals keep `✕`.
+- **Classifieds horizontal row layout & public `Grid / List` view switcher:**
+  Rejected as visually bland compared to the vintage broadsheet display-ad aesthetic and unnecessary toolbar chrome.
+- **Corner-square printer's frame (`frame-corners`):**
+  Rejected during mockup review in favour of the cleaner four-frame mix (single rule, double hairline, Oxford bars, dashed coupon).
+- **Zero-gap shared 1px borders on the public vintage ad grid:**
+  Rejected in favour of tight 8–11px paper gutters so each display ad's distinct printer's frame reads cleanly.
+- **Inline 1-click Reserve buttons & fixed `104–112px` `.action-slot` on public grid cards:**
+  Rejected because they wasted vertical density, risked accidental thumb taps while scrolling on mobile, and fragmented the reservation flow;
+  reserving lives uniformly inside the Catalogue Slip modal.
+- **Horizontal spanning (`1.5×1` / `2×1`) or `2×` vertical spanning on `< 640px` mobile:**
+  Rejected on 2-column mobile screens;
+  mobile restricts modular card sizing strictly to `1×` and `1.5×` vertical heights.
+- **Client-side `img.onLoad` grid span resizing:**
+  Rejected because lazy-loaded images would reshuffle the grid (CLS) while scrolling;
+  uploaded image dimensions are persisted server-side ([ADR 0003](adr/0003-domain-schema-and-view-evaluation.md)) with deterministic content fallbacks for external URLs.

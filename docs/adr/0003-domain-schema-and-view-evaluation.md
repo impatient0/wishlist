@@ -108,6 +108,19 @@ CREATE TABLE fx_metadata (
 
 Authentication and reservation tables (`owner_sessions`, `visitor_sessions`, `visitor_cookie_tokens`, `reservations`) live in the same initial migration and are governed by [ADR 0004](0004-auth-privacy-and-reservations.md).
 
+### Schema Amendment: Uploaded Image Dimensions (`002_item_image_dimensions.sql`)
+
+To support aspect-ratio-driven modular card sizing on the public vintage broadsheet ad-grid ([DESIGN.md](../DESIGN.md#4-grid-rules-and-layout)) with zero client-side layout shift, a follow-up migration adds two nullable integer columns to `items`:
+
+```sql
+ALTER TABLE items ADD COLUMN image_width INTEGER CHECK (image_width IS NULL OR image_width > 0);
+ALTER TABLE items ADD COLUMN image_height INTEGER CHECK (image_height IS NULL OR image_height > 0);
+```
+
+Application and repository invariants guarantee `(image_width IS NULL) = (image_height IS NULL)` and clear both columns to `NULL` whenever an item's image is removed or switched to an external URL (`image_kind = 'url'`).
+On local image upload (`POST /api/admin/items/:id/image`), `src/modules/items/images.ts` parses pixel width and height directly from the validated JPEG (SOF0–SOF3/SOF5–SOF7/SOF9–SOF11/SOF13–SOF15 markers, respecting EXIF Orientation tags 5–8 if present or raw frame dimensions), PNG (IHDR), GIF (logical screen descriptor), or WebP (VP8/VP8L/VP8X) header bytes using pure Node `Buffer` reads with zero external image dependencies.
+On server startup after migrations run, a lightweight idempotent backfill inspects any existing `image_kind = 'upload'` rows where `image_width IS NULL`, reads their local file headers from `<DATA_DIR>/uploads/`, and populates `image_width` and `image_height` (leaving unreadable or missing files `NULL` without blocking startup).
+
 ### Field Normalization & Validation Invariants
 
 - **Item `name`:**
@@ -181,6 +194,9 @@ Authentication and reservation tables (`owner_sessions`, `visitor_sessions`, `vi
   Rejected because typical gift views group categories ("books OR board games") rather than requiring multiple tags on every item.
 - **Automated URL/OpenGraph scraping for adding items:**
   Rejected for MVP because Russian and global e-commerce sites aggressively block headless scraping, making it high maintenance for a single-user tool.
+- **Server-side remote probing of external `imageUrl` dimensions:**
+  Rejected to avoid outbound SSRF exposure, third-party hotlink blocking, and write-path latency;
+  external URLs store `image_width = NULL, image_height = NULL` and fall back to deterministic content heuristics on the client.
 
 ## Consequences
 
