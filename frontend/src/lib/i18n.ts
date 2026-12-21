@@ -27,6 +27,7 @@ export interface Dictionary {
   readonly upTo: string;
   readonly from: string;
   readonly anyBudget: string;
+  readonly noticeKicker: string;
   readonly noPhoto: string;
   readonly reserve: string;
   readonly yours: string;
@@ -223,6 +224,7 @@ const RU: Dictionary = {
   upTo: 'до',
   from: 'от',
   anyBudget: 'Любой бюджет',
+  noticeKicker: 'Объявление',
   noPhoto: 'Без фото',
   reserve: 'Забронировать',
   yours: 'Ваш подарок',
@@ -240,7 +242,7 @@ const RU: Dictionary = {
   copyCode: 'Скопировать код',
   copyLink: 'Скопировать ссылку',
   tear: 'Оторвать',
-  colophon: 'Частный список · доступ по прямой ссылке',
+  colophon: 'Закрытый тираж · по адресной рассылке',
   typeset: 'Набрано',
   approx: 'Курсы ориентировочные',
   empty: 'В этой рубрике пока пусто.',
@@ -431,6 +433,7 @@ const EN: Dictionary = {
   upTo: 'up to',
   from: 'from',
   anyBudget: 'Any budget',
+  noticeKicker: 'Notice',
   noPhoto: 'No photo',
   reserve: 'Reserve',
   yours: 'Your gift',
@@ -448,7 +451,7 @@ const EN: Dictionary = {
   copyCode: 'Copy code',
   copyLink: 'Copy link',
   tear: 'Tear off',
-  colophon: 'Private list · direct link only',
+  colophon: 'Private circulation · direct dispatch only',
   typeset: 'Typeset by',
   approx: 'Converted prices are approximate',
   empty: 'Nothing in this section yet.',

@@ -139,7 +139,7 @@ Rules:
   When `view.description` is blank, omit the lede block completely.
 - **Footer (book colophon):**
   beneath an Oxford rule, plain editorial copy with zero technical jargon:
-  «Частный список · доступ по прямой ссылке» / "Private list · direct link only" on the left, and the printer's imprint on the right — «Набрано `impatient0` · § `<year>`» / "Typeset by `impatient0` · § `<year>`" (with `impatient0` set in lowercase JetBrains Mono 700, prefixing «Курсы ориентировочные · » / "Converted prices are approximate · " only when a display currency is active; never display upstream FX provider names, refresh timestamps, or HTTP header details).
+  «Закрытый тираж · по адресной рассылке» / "Private circulation · direct dispatch only" on the left, and the printer's imprint on the right — «Набрано `impatient0` · § `<year>`» / "Typeset by `impatient0` · § `<year>`" (with `impatient0` set in lowercase JetBrains Mono 700, prefixing «Курсы ориентировочные · » / "Converted prices are approximate · " only when a display currency is active; never display upstream FX provider names, refresh timestamps, or HTTP header details).
 
 ### 5.2 Item Entry (public vintage broadsheet ad card)
 

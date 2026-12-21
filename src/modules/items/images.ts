@@ -15,6 +15,11 @@ export interface DetectedImageFormat {
   contentType: string;
 }
 
+export interface ImageDimensions {
+  width: number;
+  height: number;
+}
+
 const CONTENT_TYPES_BY_EXTENSION: Record<ImageExtension, string> = {
   jpg: 'image/jpeg',
   png: 'image/png',
@@ -62,6 +67,216 @@ export function detectImageFormat(buffer: Buffer): DetectedImageFormat | null {
   }
 
   return null;
+}
+
+function isJpegSofMarker(marker: number): boolean {
+  return (
+    (marker >= 0xc0 && marker <= 0xc3) ||
+    (marker >= 0xc5 && marker <= 0xc7) ||
+    (marker >= 0xc9 && marker <= 0xcb) ||
+    (marker >= 0xcd && marker <= 0xcf)
+  );
+}
+
+function parseExifOrientation(buffer: Buffer, start: number, end: number): number | null {
+  // Exif\0\0 header (6 bytes) + TIFF header (8 bytes) = 14 bytes minimum.
+  if (start + 14 > end) {
+    return null;
+  }
+  if (!hasBytesAt(buffer, start, [0x45, 0x78, 0x69, 0x66, 0x00, 0x00])) {
+    return null;
+  }
+
+  const tiffStart = start + 6;
+  let littleEndian: boolean;
+  if (buffer[tiffStart] === 0x49 && buffer[tiffStart + 1] === 0x49) {
+    littleEndian = true;
+  } else if (buffer[tiffStart] === 0x4d && buffer[tiffStart + 1] === 0x4d) {
+    littleEndian = false;
+  } else {
+    return null;
+  }
+
+  const readU16 = (pos: number): number =>
+    littleEndian ? buffer.readUInt16LE(pos) : buffer.readUInt16BE(pos);
+  const readU32 = (pos: number): number =>
+    littleEndian ? buffer.readUInt32LE(pos) : buffer.readUInt32BE(pos);
+
+  if (readU16(tiffStart + 2) !== 42) {
+    return null;
+  }
+
+  const ifd0Offset = readU32(tiffStart + 4);
+  const ifdStart = tiffStart + ifd0Offset;
+  if (ifd0Offset < 8 || ifdStart + 2 > end) {
+    return null;
+  }
+
+  const entryCount = readU16(ifdStart);
+  for (let i = 0; i < entryCount; i++) {
+    const entryOffset = ifdStart + 2 + i * 12;
+    if (entryOffset + 12 > end) {
+      break;
+    }
+    const tag = readU16(entryOffset);
+    if (tag === 0x0112) {
+      const type = readU16(entryOffset + 2);
+      const count = readU32(entryOffset + 4);
+      if (type === 3 && count === 1) {
+        const value = readU16(entryOffset + 8);
+        return value >= 1 && value <= 8 ? value : null;
+      }
+      return null;
+    }
+  }
+
+  return null;
+}
+
+function parsePngDimensions(buffer: Buffer): ImageDimensions | null {
+  if (buffer.length < 24 || !hasBytesAt(buffer, 12, [0x49, 0x48, 0x44, 0x52])) {
+    return null;
+  }
+  const width = buffer.readUInt32BE(16);
+  const height = buffer.readUInt32BE(20);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+function parseGifDimensions(buffer: Buffer): ImageDimensions | null {
+  if (buffer.length < 10) {
+    return null;
+  }
+  const width = buffer.readUInt16LE(6);
+  const height = buffer.readUInt16LE(8);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+function parseWebpDimensions(buffer: Buffer): ImageDimensions | null {
+  if (buffer.length < 20) {
+    return null;
+  }
+
+  // VP8 (lossy)
+  if (hasBytesAt(buffer, 12, [0x56, 0x50, 0x38, 0x20])) {
+    if (buffer.length < 30) {
+      return null;
+    }
+    const isKeyframe = (buffer[20]! & 0x01) === 0;
+    if (!isKeyframe || !hasBytesAt(buffer, 23, [0x9d, 0x01, 0x2a])) {
+      return null;
+    }
+    const width = buffer.readUInt16LE(26) & 0x3fff;
+    const height = buffer.readUInt16LE(28) & 0x3fff;
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+
+  // VP8L (lossless)
+  if (hasBytesAt(buffer, 12, [0x56, 0x50, 0x38, 0x4c])) {
+    if (buffer.length < 25 || buffer[20] !== 0x2f) {
+      return null;
+    }
+    const bits = buffer.readUInt32LE(21);
+    const width = (bits & 0x3fff) + 1;
+    const height = ((bits >>> 14) & 0x3fff) + 1;
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+
+  // VP8X (extended)
+  if (hasBytesAt(buffer, 12, [0x56, 0x50, 0x38, 0x58])) {
+    if (buffer.length < 30) {
+      return null;
+    }
+    const width = (buffer[24]! | (buffer[25]! << 8) | (buffer[26]! << 16)) + 1;
+    const height = (buffer[27]! | (buffer[28]! << 8) | (buffer[29]! << 16)) + 1;
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+
+  return null;
+}
+
+function parseJpegDimensions(buffer: Buffer): ImageDimensions | null {
+  if (buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) {
+    return null;
+  }
+
+  let offset = 2;
+  let orientation: number | null = null;
+
+  while (offset < buffer.length) {
+    if (buffer[offset] !== 0xff) {
+      return null;
+    }
+    while (offset < buffer.length && buffer[offset] === 0xff) {
+      offset++;
+    }
+    if (offset >= buffer.length) {
+      return null;
+    }
+
+    const marker = buffer[offset]!;
+    offset++;
+
+    // EOI (0xD9) or SOS (0xDA) ends header metadata scanning.
+    if (marker === 0xd9 || marker === 0xda) {
+      return null;
+    }
+    // Standalone markers without length payloads (TEM, RST0..RST7, SOI).
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+      continue;
+    }
+
+    if (offset + 2 > buffer.length) {
+      return null;
+    }
+    const segmentLength = buffer.readUInt16BE(offset);
+    if (segmentLength < 2) {
+      return null;
+    }
+
+    const segmentEnd = Math.min(offset + segmentLength, buffer.length);
+
+    if (marker === 0xe1 && orientation === null) {
+      orientation = parseExifOrientation(buffer, offset + 2, segmentEnd);
+    }
+
+    if (isJpegSofMarker(marker)) {
+      if (segmentLength >= 7 && offset + 7 <= buffer.length) {
+        const height = buffer.readUInt16BE(offset + 3);
+        const width = buffer.readUInt16BE(offset + 5);
+        if (width > 0 && height > 0) {
+          // EXIF orientations 5..8 rotate the display axes by 90°/270° (ADR 0003).
+          if (orientation !== null && orientation >= 5 && orientation <= 8) {
+            return { width: height, height: width };
+          }
+          return { width, height };
+        }
+      }
+      return null;
+    }
+
+    offset += segmentLength;
+  }
+
+  return null;
+}
+
+// Pure-Node pixel dimension parser for JPEG (SOF + EXIF Orientation), PNG (IHDR), GIF, and WebP (ADR 0003).
+export function parseImageDimensions(buffer: Buffer): ImageDimensions | null {
+  const format = detectImageFormat(buffer);
+  if (format === null) {
+    return null;
+  }
+
+  switch (format.extension) {
+    case 'png':
+      return parsePngDimensions(buffer);
+    case 'gif':
+      return parseGifDimensions(buffer);
+    case 'webp':
+      return parseWebpDimensions(buffer);
+    case 'jpg':
+      return parseJpegDimensions(buffer);
+  }
 }
 
 export function getImageContentType(filename: string): string | null {

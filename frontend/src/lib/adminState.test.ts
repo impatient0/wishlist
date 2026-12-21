@@ -140,7 +140,12 @@ describe('item validation and payload builder', () => {
       name: 'Lamp',
       link: 'https://example.com/lamp',
       price: { amount: 50, currency: 'USD' },
-      image: { kind: 'upload', url: '/uploads/550e8400-e29b-41d4-a716-446655440000.webp' },
+      image: {
+        kind: 'upload',
+        url: '/uploads/550e8400-e29b-41d4-a716-446655440000.webp',
+        width: 1200,
+        height: 800,
+      },
     });
     const values = {
       ...itemToFormValues(existingUpload, 'RUB'),
@@ -163,7 +168,7 @@ describe('item validation and payload builder', () => {
 
     const existingUrl = makeItem({
       ...existingUpload,
-      image: { kind: 'url', url: 'https://example.com/img.jpg' },
+      image: { kind: 'url', url: 'https://example.com/img.jpg', width: null, height: null },
     });
     const clearUrlResult = validateAndBuildItemPayload(values, 'edit', existingUrl);
     expect(clearUrlResult).toEqual({

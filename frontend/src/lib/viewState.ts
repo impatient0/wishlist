@@ -5,11 +5,6 @@ export type DisplayCurrency = 'ORIG' | 'RUB' | 'USD' | 'EUR';
 
 export const ALL_TAG = '__all__';
 
-export interface IndexedPublicItem {
-  catalogNumber: number;
-  item: PublicItemDto;
-}
-
 export const DISPLAY_CURRENCIES: ReadonlyArray<{ code: DisplayCurrency; glyph: string | null }> = [
   { code: 'ORIG', glyph: null },
   { code: 'RUB', glyph: '₽' },
@@ -37,15 +32,14 @@ export function countMyReservations(items: readonly PublicItemDto[]): number {
   return count;
 }
 
-// Assign stable 1-based catalog numbers before applying tab/tag filters so № XX never jumps when switching filters.
-export function indexAndFilterItems(
+// DESIGN.md §5.2: filter public items by availability tab and rubric tag (no sequential № XX numbers).
+export function filterPublicItems(
   items: readonly PublicItemDto[],
   avail: AvailabilityFilter,
   selectedTag: string,
-): IndexedPublicItem[] {
-  const result: IndexedPublicItem[] = [];
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i]!;
+): PublicItemDto[] {
+  const result: PublicItemDto[] = [];
+  for (const item of items) {
     if (selectedTag !== ALL_TAG && !item.tags.includes(selectedTag)) {
       continue;
     }
@@ -55,7 +49,7 @@ export function indexAndFilterItems(
     if (avail === 'mine' && item.reservationStatus !== 'reserved_by_me') {
       continue;
     }
-    result.push({ catalogNumber: i + 1, item });
+    result.push(item);
   }
   return result;
 }

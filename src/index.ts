@@ -1,7 +1,9 @@
+import path from 'node:path';
 import { loadConfig } from './config.js';
 import { openDatabase } from './db/database.js';
 import { runMigrations } from './db/migrate.js';
 import { systemClock } from './lib/clock.js';
+import { backfillUploadImageDimensions } from './modules/items/service.js';
 import { buildServer } from './server.js';
 
 async function main(): Promise<void> {
@@ -11,6 +13,12 @@ async function main(): Promise<void> {
   try {
     runMigrations(db, { clock: systemClock });
     const app = await buildServer({ config, db, clock: systemClock });
+    // ADR 0003: idempotently backfill image_width/image_height for legacy local uploads after migrations.
+    await backfillUploadImageDimensions({
+      db,
+      uploadsDir: path.join(config.dataDir, 'uploads'),
+      logger: app.log,
+    });
 
     let stopFxRefresh: () => void = () => {};
     let closing = false;

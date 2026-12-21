@@ -24,18 +24,19 @@ describe('database and migrations', () => {
     }
   });
 
-  it('applies 001_initial_schema.sql idempotently and tracks applied_at from Clock', () => {
+  it('applies SQL migrations idempotently and tracks applied_at from Clock', () => {
     const db = openDatabase(':memory:');
     try {
       const firstRun = runMigrations(db, { clock: fixedClock });
-      assert.deepEqual(firstRun, ['001_initial_schema.sql']);
+      assert.deepEqual(firstRun, ['001_initial_schema.sql', '002_item_image_dimensions.sql']);
 
       const secondRun = runMigrations(db, { clock: () => new Date('2027-01-01T00:00:00.000Z') });
       assert.deepEqual(secondRun, []);
 
-      const tracked = db.prepare('SELECT version, applied_at FROM schema_migrations').all();
+      const tracked = db.prepare('SELECT version, applied_at FROM schema_migrations ORDER BY version').all();
       assert.deepEqual(tracked, [
         { version: '001_initial_schema.sql', applied_at: FIXED_TIME.toISOString() },
+        { version: '002_item_image_dimensions.sql', applied_at: FIXED_TIME.toISOString() },
       ]);
 
       const tables = (
@@ -146,6 +147,23 @@ describe('database and migrations', () => {
       );
       assert.throws(() =>
         insertItem.run('item-bad-6', 'Book', null, null, 'ftp', 'x', now, now),
+      );
+      // Image dimensions must be positive integers when present (002_item_image_dimensions.sql).
+      assert.throws(() =>
+        db
+          .prepare(
+            `INSERT INTO items (id, name, image_kind, image_value, image_width, image_height, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run('item-bad-7', 'Book', 'upload', 'abc.png', 0, 100, now, now),
+      );
+      assert.throws(() =>
+        db
+          .prepare(
+            `INSERT INTO items (id, name, image_kind, image_value, image_width, image_height, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run('item-bad-8', 'Book', 'upload', 'abc.png', 100, -5, now, now),
       );
 
       // Manual view must not have price filters.

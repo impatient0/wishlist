@@ -18,9 +18,13 @@ import { ItemReservedError } from '../src/lib/errors.js';
 import { hashPassword } from '../src/lib/password.js';
 import { sha256Hex } from '../src/lib/tokens.js';
 import { OWNER_SESSION_COOKIE_NAME } from '../src/modules/auth/service.js';
-import { MAX_IMAGE_BYTES, UPLOAD_FILENAME_PATTERN } from '../src/modules/items/images.js';
+import {
+  MAX_IMAGE_BYTES,
+  parseImageDimensions,
+  UPLOAD_FILENAME_PATTERN,
+} from '../src/modules/items/images.js';
 import { ItemsRepository } from '../src/modules/items/repository.js';
-import { ItemsService } from '../src/modules/items/service.js';
+import { backfillUploadImageDimensions, ItemsService } from '../src/modules/items/service.js';
 import { buildServer } from '../src/server.js';
 
 const TEST_PASSWORD = 'correct-horse-battery-staple';
@@ -277,7 +281,12 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
     assert.equal(priced.link, 'https://example.com/kb?ref=1');
     assert.deepEqual(priced.price, { amount: 12000.5, currency: 'RUB' });
     assert.deepEqual(priced.tags, ['desk', 'tech', 'книги']);
-    assert.deepEqual(priced.image, { kind: 'url', url: 'https://cdn.example.com/kb.jpg' });
+    assert.deepEqual(priced.image, {
+      kind: 'url',
+      url: 'https://cdn.example.com/kb.jpg',
+      width: null,
+      height: null,
+    });
     assert.equal(priced.archivedAt, null);
     assert.equal(priced.createdAt, '2026-12-20T12:00:00.000Z');
     assert.equal(priced.updatedAt, '2026-12-20T12:00:00.000Z');
@@ -741,6 +750,8 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
     assert.deepEqual(switchToUrl.json().item.image, {
       kind: 'url',
       url: 'https://cdn.example.com/lens.webp',
+      width: null,
+      height: null,
     });
     assert.equal(existsSync(path.join(uploadsDir, exactFilename)), false);
 
@@ -1020,5 +1031,296 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
 
     const remaining = db.prepare('SELECT id FROM items WHERE id = ?').get(idB);
     assert.equal(remaining, undefined);
+  });
+
+  it('parses pixel dimensions for PNG, GIF, WebP (VP8/VP8L/VP8X), and JPEG (SOF + EXIF Orientation)', () => {
+    const makePng = (width: number, height: number): Buffer => {
+      const buf = Buffer.alloc(24);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
+      buf.writeUInt32BE(13, 8);
+      buf.write('IHDR', 12, 'ascii');
+      buf.writeUInt32BE(width, 16);
+      buf.writeUInt32BE(height, 20);
+      return buf;
+    };
+
+    const makeGif = (version: '87a' | '89a', width: number, height: number): Buffer => {
+      const buf = Buffer.alloc(14);
+      buf.write(`GIF${version}`, 0, 'ascii');
+      buf.writeUInt16LE(width, 6);
+      buf.writeUInt16LE(height, 8);
+      return buf;
+    };
+
+    const makeWebpVp8 = (width: number, height: number): Buffer => {
+      const buf = Buffer.alloc(30);
+      buf.write('RIFF', 0, 'ascii');
+      buf.writeUInt32LE(22, 4);
+      buf.write('WEBP', 8, 'ascii');
+      buf.write('VP8 ', 12, 'ascii');
+      buf.writeUInt32LE(10, 16);
+      buf[20] = 0x00; // keyframe
+      buf[23] = 0x9d;
+      buf[24] = 0x01;
+      buf[25] = 0x2a;
+      buf.writeUInt16LE(width, 26);
+      buf.writeUInt16LE(height, 28);
+      return buf;
+    };
+
+    const makeWebpVp8l = (width: number, height: number): Buffer => {
+      const buf = Buffer.alloc(25);
+      buf.write('RIFF', 0, 'ascii');
+      buf.writeUInt32LE(17, 4);
+      buf.write('WEBP', 8, 'ascii');
+      buf.write('VP8L', 12, 'ascii');
+      buf.writeUInt32LE(5, 16);
+      buf[20] = 0x2f;
+      const bits = ((width - 1) & 0x3fff) | (((height - 1) & 0x3fff) << 14);
+      buf.writeUInt32LE(bits >>> 0, 21);
+      return buf;
+    };
+
+    const makeWebpVp8x = (width: number, height: number): Buffer => {
+      const buf = Buffer.alloc(30);
+      buf.write('RIFF', 0, 'ascii');
+      buf.writeUInt32LE(22, 4);
+      buf.write('WEBP', 8, 'ascii');
+      buf.write('VP8X', 12, 'ascii');
+      buf.writeUInt32LE(10, 16);
+      const wMinus1 = width - 1;
+      const hMinus1 = height - 1;
+      buf[24] = wMinus1 & 0xff;
+      buf[25] = (wMinus1 >> 8) & 0xff;
+      buf[26] = (wMinus1 >> 16) & 0xff;
+      buf[27] = hMinus1 & 0xff;
+      buf[28] = (hMinus1 >> 8) & 0xff;
+      buf[29] = (hMinus1 >> 16) & 0xff;
+      return buf;
+    };
+
+    const makeExifApp1 = (orientation: number, littleEndian: boolean): Buffer => {
+      const payload = Buffer.alloc(6 + 8 + 2 + 12 + 4);
+      payload.write('Exif\0\0', 0, 'ascii');
+      const tiff = 6;
+      payload.write(littleEndian ? 'II' : 'MM', tiff, 'ascii');
+      const writeU16 = (off: number, val: number) =>
+        littleEndian ? payload.writeUInt16LE(val, off) : payload.writeUInt16BE(val, off);
+      const writeU32 = (off: number, val: number) =>
+        littleEndian ? payload.writeUInt32LE(val, off) : payload.writeUInt32BE(val, off);
+      writeU16(tiff + 2, 42);
+      writeU32(tiff + 4, 8);
+      const ifd = tiff + 8;
+      writeU16(ifd, 1);
+      writeU16(ifd + 2, 0x0112); // Orientation tag
+      writeU16(ifd + 4, 3); // SHORT
+      writeU32(ifd + 6, 1);
+      writeU16(ifd + 10, orientation);
+      const seg = Buffer.alloc(4 + payload.length);
+      seg[0] = 0xff;
+      seg[1] = 0xe1;
+      seg.writeUInt16BE(payload.length + 2, 2);
+      payload.copy(seg, 4);
+      return seg;
+    };
+
+    const makeJpeg = (
+      width: number,
+      height: number,
+      options: { sofMarker?: number; exif?: Buffer } = {},
+    ): Buffer => {
+      const soi = Buffer.from([0xff, 0xd8]);
+      const sof = Buffer.alloc(11);
+      sof[0] = 0xff;
+      sof[1] = options.sofMarker ?? 0xc0;
+      sof.writeUInt16BE(9, 2);
+      sof[4] = 8;
+      sof.writeUInt16BE(height, 5);
+      sof.writeUInt16BE(width, 7);
+      sof[9] = 3;
+      const eoi = Buffer.from([0xff, 0xd9]);
+      return options.exif ? Buffer.concat([soi, options.exif, sof, eoi]) : Buffer.concat([soi, sof, eoi]);
+    };
+
+    assert.deepEqual(parseImageDimensions(makePng(1200, 800)), { width: 1200, height: 800 });
+    assert.deepEqual(parseImageDimensions(makeGif('87a', 640, 480)), { width: 640, height: 480 });
+    assert.deepEqual(parseImageDimensions(makeGif('89a', 320, 500)), { width: 320, height: 500 });
+    assert.deepEqual(parseImageDimensions(makeWebpVp8(1600, 900)), { width: 1600, height: 900 });
+    assert.deepEqual(parseImageDimensions(makeWebpVp8l(1024, 1536)), { width: 1024, height: 1536 });
+    assert.deepEqual(parseImageDimensions(makeWebpVp8x(2400, 1200)), { width: 2400, height: 1200 });
+    assert.deepEqual(parseImageDimensions(makeJpeg(1400, 933)), { width: 1400, height: 933 });
+    assert.deepEqual(parseImageDimensions(makeJpeg(900, 1200, { sofMarker: 0xc2 })), {
+      width: 900,
+      height: 1200,
+    });
+    // EXIF Orientation 1 keeps raw dimensions; 6 and 8 swap width and height.
+    assert.deepEqual(
+      parseImageDimensions(makeJpeg(1600, 1000, { exif: makeExifApp1(1, true) })),
+      { width: 1600, height: 1000 },
+    );
+    assert.deepEqual(
+      parseImageDimensions(makeJpeg(1600, 1000, { exif: makeExifApp1(6, true) })),
+      { width: 1000, height: 1600 },
+    );
+    assert.deepEqual(
+      parseImageDimensions(makeJpeg(1600, 1000, { exif: makeExifApp1(8, false) })),
+      { width: 1000, height: 1600 },
+    );
+
+    // Truncated / non-image buffers safely return null.
+    assert.equal(parseImageDimensions(PNG_BYTES), null);
+    assert.equal(parseImageDimensions(JPEG_BYTES), null);
+    assert.equal(parseImageDimensions(WEBP_BYTES), null);
+    assert.equal(parseImageDimensions(SVG_BYTES), null);
+  });
+
+  it('persists image dimensions on upload, clears them on URL switch or deletion, and backfills legacy uploads idempotently', async () => {
+    const makePng = (width: number, height: number): Buffer => {
+      const buf = Buffer.alloc(24);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
+      buf.writeUInt32BE(13, 8);
+      buf.write('IHDR', 12, 'ascii');
+      buf.writeUInt32BE(width, 16);
+      buf.writeUInt32BE(height, 20);
+      return buf;
+    };
+
+    const item = await createItem({ name: 'Wide Desk Mat' });
+    const id = String(item.id);
+
+    // Upload a 1800x900 PNG -> width & height persisted and returned across admin & public view DTOs.
+    const wideMp = buildMultipartPayload({
+      filename: 'wide.png',
+      contentType: 'image/png',
+      content: makePng(1800, 900),
+    });
+    const uploaded = await app.inject({
+      method: 'POST',
+      url: `/api/admin/items/${id}/image`,
+      headers: { ...authBearerHeaders(), 'content-type': wideMp.contentType },
+      payload: wideMp.payload,
+    });
+    assert.equal(uploaded.statusCode, 200);
+    const uploadedImage = uploaded.json().item.image as {
+      kind: string;
+      url: string;
+      width: number | null;
+      height: number | null;
+    };
+    assert.equal(uploadedImage.kind, 'upload');
+    assert.equal(uploadedImage.width, 1800);
+    assert.equal(uploadedImage.height, 900);
+
+    // Verify public view returns the persisted width and height.
+    const viewRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/views',
+      headers: authBearerHeaders(),
+      payload: { name: 'All', selectionMode: 'dynamic' },
+    });
+    assert.equal(viewRes.statusCode, 201);
+    const slug = String(viewRes.json().view.slug);
+    const publicRes = await app.inject({ method: 'GET', url: `/api/public/views/${slug}` });
+    assert.equal(publicRes.statusCode, 200);
+    assert.deepEqual(publicRes.json().items[0].image, uploadedImage);
+
+    // Switching to external URL clears image_width and image_height to NULL.
+    const switched = await app.inject({
+      method: 'PATCH',
+      url: `/api/admin/items/${id}`,
+      headers: authBearerHeaders(),
+      payload: { imageUrl: 'https://cdn.example.com/mat.jpg' },
+    });
+    assert.equal(switched.statusCode, 200);
+    assert.deepEqual(switched.json().item.image, {
+      kind: 'url',
+      url: 'https://cdn.example.com/mat.jpg',
+      width: null,
+      height: null,
+    });
+    const afterUrlRow = db
+      .prepare('SELECT image_width, image_height FROM items WHERE id = ?')
+      .get(id) as { image_width: number | null; image_height: number | null };
+    assert.equal(afterUrlRow.image_width, null);
+    assert.equal(afterUrlRow.image_height, null);
+
+    // Re-upload and delete image -> clears columns.
+    const tallMp = buildMultipartPayload({
+      filename: 'tall.png',
+      contentType: 'image/png',
+      content: makePng(600, 1200),
+    });
+    const reuploaded = await app.inject({
+      method: 'POST',
+      url: `/api/admin/items/${id}/image`,
+      headers: { ...authBearerHeaders(), 'content-type': tallMp.contentType },
+      payload: tallMp.payload,
+    });
+    assert.equal(reuploaded.statusCode, 200);
+    assert.equal(reuploaded.json().item.image.width, 600);
+    assert.equal(reuploaded.json().item.image.height, 1200);
+
+    const deletedImg = await app.inject({
+      method: 'DELETE',
+      url: `/api/admin/items/${id}/image`,
+      headers: authBearerHeaders(),
+    });
+    assert.equal(deletedImg.statusCode, 200);
+    assert.equal(deletedImg.json().item.image, null);
+    const afterDelRow = db
+      .prepare('SELECT image_width, image_height FROM items WHERE id = ?')
+      .get(id) as { image_width: number | null; image_height: number | null };
+    assert.equal(afterDelRow.image_width, null);
+    assert.equal(afterDelRow.image_height, null);
+
+    // Legacy backfill: simulate two pre-migration uploads (one readable on disk, one missing).
+    const legacyOk = await createItem({ name: 'Legacy Upload OK' });
+    const legacyMissing = await createItem({ name: 'Legacy Upload Missing' });
+    const legacyFilename = '22222222-2222-4222-8222-222222222222.png';
+    const missingFilename = '33333333-3333-4333-8333-333333333333.png';
+    mkdirSync(uploadsDir, { recursive: true });
+    writeFileSync(path.join(uploadsDir, legacyFilename), makePng(1440, 960));
+
+    db.prepare(
+      `UPDATE items SET image_kind = 'upload', image_value = ?, image_width = NULL, image_height = NULL WHERE id = ?`,
+    ).run(legacyFilename, legacyOk.id);
+    db.prepare(
+      `UPDATE items SET image_kind = 'upload', image_value = ?, image_width = NULL, image_height = NULL WHERE id = ?`,
+    ).run(missingFilename, legacyMissing.id);
+
+    const warnings: Array<{ obj: Record<string, unknown>; msg: string }> = [];
+    const firstBackfill = await backfillUploadImageDimensions({
+      db,
+      uploadsDir,
+      logger: {
+        warn(obj, msg) {
+          warnings.push({ obj, msg });
+        },
+      },
+    });
+    assert.deepEqual(firstBackfill, { scanned: 2, updated: 1, skipped: 1 });
+    assert.equal(warnings.length, 1);
+
+    const hydrated = await app.inject({
+      method: 'GET',
+      url: `/api/admin/items/${legacyOk.id}`,
+      headers: authBearerHeaders(),
+    });
+    assert.equal(hydrated.statusCode, 200);
+    assert.deepEqual(hydrated.json().item.image, {
+      kind: 'upload',
+      url: `/uploads/${legacyFilename}`,
+      width: 1440,
+      height: 960,
+    });
+    assert.equal(hydrated.json().item.updatedAt, legacyOk.updatedAt);
+
+    // Re-running backfill does not re-update the hydrated row.
+    const secondBackfill = await backfillUploadImageDimensions({
+      db,
+      uploadsDir,
+      logger: { warn: () => {} },
+    });
+    assert.deepEqual(secondBackfill, { scanned: 1, updated: 0, skipped: 1 });
   });
 });

@@ -1,154 +1,242 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { PublicItemDto } from '../lib/api';
-import { extractSafeShopLink, formatItemNumber, formatMoney } from '../lib/format';
+import {
+  deriveAdVisualRecipe,
+  type AdPriceStyle,
+  type PlacedAd,
+} from '../lib/broadsheetPacker';
+import { extractSafeShopLink, formatMoney } from '../lib/format';
 import { getDictionary } from '../lib/i18n';
 import type { Locale } from '../lib/prefs';
 import { PlaceholderPlate } from './PlaceholderPlate';
 import { Stamp } from './Stamp';
 
 interface ItemEntryProps {
-  catalogNumber: number;
-  item: PublicItemDto;
+  placement: PlacedAd;
   locale: Locale;
-  isPending: boolean;
-  onReserve: (itemId: string) => void;
-  onUnreserve: (itemId: string) => void;
+  onSelect: (itemId: string) => void;
 }
 
-// DESIGN.md §5.2 & §5.4: public shared-border grid entry with fixed-height action slot.
-export function ItemEntry({
-  catalogNumber,
-  item,
-  locale,
-  isPending,
-  onReserve,
-  onUnreserve,
-}: ItemEntryProps) {
-  const dict = getDictionary(locale);
-  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
-
-  const taken = item.reservationStatus === 'reserved_by_other';
-  const mine = item.reservationStatus === 'reserved_by_me';
-  const shopLink = extractSafeShopLink(item.link);
-  const imageUrl = item.image?.url ?? null;
-  const showPhoto = imageUrl !== null && brokenUrl !== imageUrl;
-  const firstTag = item.tags[0] ?? null;
-
-  const renderPrice = () => {
-    if (item.price === null) {
-      return <span className="t-label t-ink2">{dict.anyBudget}</span>;
-    }
-    if (item.convertedPrice !== null && item.convertedPrice.currency !== item.price.currency) {
-      return (
-        <>
-          <span className="t-mono font-bold text-[16px]">
-            ≈ {formatMoney(item.convertedPrice.amount, item.convertedPrice.currency, locale)}
-          </span>
-          <span className="t-mono text-[13px] t-ink2">
-            · {formatMoney(item.price.amount, item.price.currency, locale)}
-          </span>
-        </>
-      );
-    }
-    return (
-      <span className="t-mono font-bold text-[16px]">
+function renderPriceCallout(
+  item: PublicItemDto,
+  priceStyle: AdPriceStyle,
+  centerBias: boolean,
+  locale: Locale,
+  anyBudgetLabel: string,
+) {
+  let inner;
+  if (item.price === null) {
+    inner = <span className="t-label">{anyBudgetLabel}</span>;
+  } else if (item.convertedPrice !== null && item.convertedPrice.currency !== item.price.currency) {
+    inner = (
+      <>
+        <span className="price-main">
+          ≈{'\u00A0'}
+          {formatMoney(item.convertedPrice.amount, item.convertedPrice.currency, locale)}
+        </span>
+        <span className="price-orig">
+          ·{'\u00A0'}
+          {formatMoney(item.price.amount, item.price.currency, locale)}
+        </span>
+      </>
+    );
+  } else {
+    inner = (
+      <span className="price-main">
         {formatMoney(item.price.amount, item.price.currency, locale)}
       </span>
     );
-  };
+  }
 
-  const mediaContent = showPhoto ? (
-    <img
-      src={imageUrl}
-      alt={item.name}
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={() => setBrokenUrl(imageUrl)}
-    />
-  ) : (
-    <PlaceholderPlate catalogNumber={catalogNumber} locale={locale} />
-  );
+  if (priceStyle === 'flanked') {
+    return <div className="price-wrap price-flanked dim">{inner}</div>;
+  }
+
+  const wrapClass = centerBias ? 'price-wrap price-wrap-center dim' : 'price-wrap dim';
+  if (priceStyle === 'ink') {
+    return (
+      <div className={wrapClass}>
+        <span className="price-ink-tag">{inner}</span>
+      </div>
+    );
+  }
 
   return (
-    <article className={`entry ${taken ? 'taken' : ''}`}>
-      <div className="flex items-baseline justify-between gap-2 mb-2">
-        <span className="t-mono text-[12px] t-ink2">{formatItemNumber(catalogNumber)}</span>
-        {firstTag ? <span className="t-label t-ink2 truncate">{firstTag}</span> : null}
-      </div>
+    <div className={wrapClass}>
+      <span className="price-ticket-box">{inner}</span>
+    </div>
+  );
+}
 
-      {shopLink ? (
-        <a
-          href={shopLink.href}
-          target="_blank"
-          rel="noreferrer noopener"
-          className={`photo ${showPhoto ? 'has-photo' : ''}`}
-          aria-label={dict.openShop(shopLink.host)}
-        >
-          {mediaContent}
-        </a>
+// DESIGN.md §5.2, §5.4 & §5.6: modular vintage broadsheet display-ad card opening the Catalogue Slip modal.
+export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
+  const { item, x, y, w, h } = placement;
+  const dict = getDictionary(locale);
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
+
+  const recipe = useMemo(() => deriveAdVisualRecipe(item, w, h), [item, w, h]);
+  const taken = item.reservationStatus === 'reserved_by_other';
+  const mine = item.reservationStatus === 'reserved_by_me';
+  const shopLink = extractSafeShopLink(item.link);
+  const firstTag = item.tags[0] ?? dict.noticeKicker;
+  const description = item.description.trim();
+
+  const imageUrl = item.image?.url ?? null;
+  const showPhotoImg = imageUrl !== null && brokenUrl !== imageUrl;
+
+  const sizeClass = [
+    w === 3 ? 'ad-w3' : w === 4 ? 'ad-w4' : '',
+    h === 3 ? 'ad-h3' : h === 4 ? 'ad-h4' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const cardClass = [
+    'ad-card',
+    sizeClass,
+    recipe.frame,
+    recipe.polarity,
+    recipe.archetype === 'poster' ? 'ad-archetype-poster' : '',
+    taken ? 'taken' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const stampNode =
+    taken || mine ? (
+      <Stamp
+        itemId={item.id}
+        variant={mine ? 'mine' : 'other'}
+        label={mine ? dict.yours : dict.taken}
+        compact
+      />
+    ) : null;
+
+  const headerBand = recipe.ribbon ? (
+    <div className="ad-ribbon">
+      <span className="ad-ribbon-tag">{firstTag}</span>
+      {shopLink && w >= 3 ? <span className="ad-ribbon-host">{shopLink.host}</span> : null}
+    </div>
+  ) : (
+    <div className="ad-kicker-row">
+      <span className="ad-kicker-tag">§ {firstTag}</span>
+      {!recipe.hasPhoto && shopLink ? <span className="ad-kicker-host">{shopLink.host}</span> : null}
+    </div>
+  );
+
+  const photoPlate = (
+    <div className={`ad-plate ${showPhotoImg ? 'has-photo' : ''}`}>
+      {showPhotoImg ? (
+        <img
+          src={imageUrl}
+          alt={item.name}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setBrokenUrl(imageUrl)}
+        />
       ) : (
-        <div className={`photo ${showPhoto ? 'has-photo' : ''}`}>{mediaContent}</div>
+        <PlaceholderPlate locale={locale} />
       )}
+      {stampNode ? <div className="plate-stamp-wrap">{stampNode}</div> : null}
+    </div>
+  );
 
-      <div className="shop-caption t-label t-ink2">
-        {shopLink ? (
-          <a
-            href={shopLink.href}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="link link-plain t-ink2 min-w-0 max-w-full"
-          >
-            <span className="block truncate">{shopLink.host} ↗</span>
-          </a>
-        ) : (
-          <span aria-hidden="true">{'\u00A0'}</span>
-        )}
-      </div>
-
-      <h3 className="t-display text-[21px] dim">{item.name}</h3>
-
-      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 dim">
-        {renderPrice()}
-      </div>
-
-      {item.description.trim().length > 0 ? (
-        <p className="text-[15px] t-ink2 mt-2">{item.description}</p>
-      ) : null}
-
-      {item.tags.length > 0 ? (
-        <div className="text-[12px] font-bold t-ink2 mt-3 tracking-[0.02em]">
-          {item.tags.map((tag) => `#${tag}`).join(' · ')}
+  let cardContent;
+  if (!recipe.hasPhoto) {
+    // Typographic Display Ad (image === null)
+    cardContent = (
+      <>
+        {headerBand}
+        <div className="ad-typo-body">
+          <div className="ad-typo-ornament" aria-hidden="true">
+            — § —
+          </div>
+          <h3 className="ad-typo-title dim">{item.name}</h3>
+          <div className="ad-typo-rule" aria-hidden="true" />
+          {description.length > 0 ? <p className="ad-typo-desc">{description}</p> : null}
+          {stampNode ? <div className="ad-typo-stamp-wrap">{stampNode}</div> : null}
         </div>
-      ) : null}
-
-      <div className="action-slot">
-        {taken ? (
-          <Stamp itemId={item.id} variant="other" label={dict.taken} />
-        ) : mine ? (
-          <>
-            <Stamp itemId={item.id} variant="mine" label={dict.yours} />
-            <div className="mt-3">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={isPending}
-                onClick={() => onUnreserve(item.id)}
-              >
-                {isPending ? dict.cancelling : dict.cancel}
-              </button>
+        <div className="ad-footer">
+          {renderPriceCallout(item, recipe.priceStyle, true, locale, dict.anyBudget)}
+        </div>
+      </>
+    );
+  } else if (w >= 3) {
+    // Horizontal Split Banner (1.5×1 or 2×1 on desktop)
+    cardContent = (
+      <>
+        {recipe.ribbon ? headerBand : null}
+        <div className="ad-horiz-inner">
+          <div className="ad-horiz-media">{photoPlate}</div>
+          <div className="ad-horiz-copy">
+            {!recipe.ribbon ? (
+              <div className="ad-kicker-row">
+                <span className="ad-kicker-tag">§ {firstTag}</span>
+              </div>
+            ) : null}
+            <h3 className="ad-title dim">{item.name}</h3>
+            {description.length > 0 ? <p className="ad-desc">{description}</p> : null}
+            <div className="ad-footer">
+              {renderPriceCallout(item, recipe.priceStyle, false, locale, dict.anyBudget)}
+              {shopLink ? (
+                <div className="ad-host-row">
+                  <span className="ad-host-text">{shopLink.host} ↗</span>
+                </div>
+              ) : null}
             </div>
-          </>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-primary w-full"
-            disabled={isPending}
-            onClick={() => onReserve(item.id)}
-          >
-            {isPending ? dict.reserving : dict.reserve}
-          </button>
-        )}
-      </div>
+          </div>
+        </div>
+      </>
+    );
+  } else if (h >= 3 || recipe.archetype === 'poster') {
+    // Tall Column (1×1.5 / 1×2) or Vintage Poster 1×1
+    cardContent = (
+      <>
+        {headerBand}
+        <h3 className="ad-title dim">{item.name}</h3>
+        {photoPlate}
+        {description.length > 0 ? <p className="ad-desc">{description}</p> : null}
+        <div className="ad-footer">
+          {renderPriceCallout(item, recipe.priceStyle, true, locale, dict.anyBudget)}
+          {shopLink && h >= 3 ? (
+            <div className="ad-host-row ad-host-row-center">
+              <span className="ad-host-text">{shopLink.host} ↗</span>
+            </div>
+          ) : null}
+        </div>
+      </>
+    );
+  } else {
+    // Standard 1×1 Broadsheet Catalogue Card
+    cardContent = (
+      <>
+        {headerBand}
+        {photoPlate}
+        <h3 className="ad-title dim">{item.name}</h3>
+        {description.length > 0 ? <p className="ad-desc">{description}</p> : null}
+        <div className="ad-footer">
+          {renderPriceCallout(item, recipe.priceStyle, false, locale, dict.anyBudget)}
+          {shopLink && !recipe.ribbon ? (
+            <div className="ad-host-row">
+              <span className="ad-host-text">{shopLink.host} ↗</span>
+            </div>
+          ) : null}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <article
+      className={cardClass}
+      style={{
+        gridColumn: `${x + 1} / span ${w}`,
+        gridRow: `${y + 1} / span ${h}`,
+      }}
+    >
+      <button type="button" className="ad-hit" onClick={() => onSelect(item.id)}>
+        {cardContent}
+      </button>
     </article>
   );
 }

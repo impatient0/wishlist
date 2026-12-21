@@ -1,18 +1,16 @@
 import { useId } from 'react';
-import { formatItemNumber } from '../lib/format';
 import { getDictionary } from '../lib/i18n';
 import type { Locale } from '../lib/prefs';
 
 interface PlaceholderPlateProps {
-  catalogNumber: number;
   locale: Locale;
 }
 
-// DESIGN.md §5.2 & §5.4: framed 4:3 --paper-sunk plate with diagonal hatching, crop marks, and centred № XX · БЕЗ ФОТО / NO PHOTO.
-export function PlaceholderPlate({ catalogNumber, locale }: PlaceholderPlateProps) {
+// DESIGN.md §5.2 & §5.4: hatched --paper-sunk fallback plate shown when a configured photo fails to load.
+export function PlaceholderPlate({ locale }: PlaceholderPlateProps) {
   const patternId = useId();
   const dict = getDictionary(locale);
-  const label = `${formatItemNumber(catalogNumber)} · ${dict.noPhoto.toUpperCase()}`;
+  const label = dict.noPhoto.toUpperCase();
 
   return (
     <svg
@@ -38,18 +36,18 @@ export function PlaceholderPlate({ catalogNumber, locale }: PlaceholderPlateProp
         <path d="M16 28V16h12M304 28V16h-12M16 212v12h12M304 212v12h-12" />
       </g>
       <rect
-        x="48"
+        x="68"
         y="94"
-        width="224"
+        width="184"
         height="52"
         fill="var(--paper)"
         stroke="currentColor"
         strokeWidth="1.2"
       />
       <rect
-        x="52"
+        x="72"
         y="98"
-        width="216"
+        width="176"
         height="44"
         fill="none"
         stroke="currentColor"
