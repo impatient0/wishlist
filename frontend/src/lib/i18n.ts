@@ -39,11 +39,11 @@ export interface Dictionary {
   readonly day: string;
   readonly night: string;
   readonly stickerHead: string;
-  readonly stickerBody: string;
+  readonly stickerPrompt: string;
+  readonly stickerLink: string;
   readonly copyCode: string;
   readonly copyLink: string;
   readonly tear: string;
-  readonly tearLine: string;
   readonly colophon: string;
   readonly typeset: string;
   readonly approx: string;
@@ -235,12 +235,11 @@ const RU: Dictionary = {
   day: 'День',
   night: 'Ночь',
   stickerHead: 'Код восстановления',
-  stickerBody:
-    'Регистрация не нужна. Если откроете список в другом браузере — например, перейдёте из Telegram в Safari, — этот код вернёт ваши брони.',
+  stickerPrompt: 'Код для другого браузера',
+  stickerLink: 'Ссылка',
   copyCode: 'Скопировать код',
   copyLink: 'Скопировать ссылку',
   tear: 'Оторвать',
-  tearLine: 'линия отрыва',
   colophon: 'Частный список · доступ по прямой ссылке',
   typeset: 'Набрано',
   approx: 'Курсы ориентировочные',
@@ -444,12 +443,11 @@ const EN: Dictionary = {
   day: 'Day',
   night: 'Night',
   stickerHead: 'Recovery code',
-  stickerBody:
-    'No account needed. If you open this list in another browser — say, from Telegram to Safari — this code brings your reservations back.',
+  stickerPrompt: 'Code for another browser',
+  stickerLink: 'Link',
   copyCode: 'Copy code',
   copyLink: 'Copy link',
   tear: 'Tear off',
-  tearLine: 'tear here',
   colophon: 'Private list · direct link only',
   typeset: 'Typeset by',
   approx: 'Converted prices are approximate',
