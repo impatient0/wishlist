@@ -26,19 +26,7 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
 ## Needs a decision
 <!-- Blocked on an explicit product, UX, or architectural question; must state the concrete question to ask the user. -->
 
-- **Reconcile Broadsheet & Planner visual details between `frontend/` and [DESIGN.md](DESIGN.md)**
-  - **Gear:**
-    Gear 1 (Interactive Pairing session under `.rig/rules/ui-change-gate.md`, sequential after Session 1 Gear 2 slices land).
-  - **Core files:**
-    [`docs/DESIGN.md`](DESIGN.md), `frontend/src/styles/tokens.css`, `frontend/src/styles/app.css`, `frontend/src/components/ItemEntry.tsx`, `frontend/src/components/admin/ItemsLedger.tsx`, `frontend/src/lib/i18n.ts`.
-  - **Open question (decide interactively per item in Gear 1):**
-    For each of the four discrepancies between live `frontend/` and [DESIGN.md](DESIGN.md), decide on the spot whether current rendered styling or [DESIGN.md](DESIGN.md) prose wins:
-    1. Dark-mode modal `--backdrop` (`#12110F` `--paper` at `72%` in `frontend/src/styles/tokens.css` vs. `--ink` at `45%` in [DESIGN.md](DESIGN.md) §5.10).
-    2. Inline `#tag` runs (original-case `tracking-[0.02em]` in `frontend/src/components/ItemEntry.tsx` and `frontend/src/components/admin/ItemsLedger.tsx` matching [DESIGN.md](DESIGN.md) §9 vs. uppercase `.t-label` in [DESIGN.md](DESIGN.md) §5.2).
-    3. Fine-pointer compact button/chip heights and active states (`.btn-sm` `28px`/`13px`, `.rubric-btn` `28px`/`12px`, `.cur-cell` `32px`/`13px`, `.btn-primary:active` `--ink-2` fill, and `.link-inline` `min-height: 0` in `frontend/src/styles/app.css` vs. [DESIGN.md](DESIGN.md) §5.5 and §8).
-    4. Glyphs `←`, `⌘`, and `≈` used in `frontend/src/lib/i18n.ts` and `frontend/src/components/ItemEntry.tsx` vs. the explicit glyph allowlist in [DESIGN.md](DESIGN.md) §6.
-  - **Verification:**
-    `rig check-docs && rig reflow-docs --check` plus `cd frontend && npm run typecheck && npm test && npm run lint:design && npm run build` (when frontend files change).
+- None currently blocked.
 
 ## Waiting on an external trigger
 <!-- Blocked on an upstream release, real-world usage data, or a measured bottleneck; must state the trigger metric or event. -->

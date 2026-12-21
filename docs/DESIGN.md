@@ -136,7 +136,7 @@ Top to bottom:
    when a display currency is chosen, show `≈ 125 $` followed inline by `· 12 000 ₽` in `--ink-2` 13px.
    Items without a price show «Любой бюджет» / "Any budget" in labels style on the same line.
 5. **Description** — PT Serif 15px, `--ink-2`.
-6. **Tags** — inline `#tag` runs in labels style, `--ink-2`, separated by ` · ` (no chips, no borders).
+6. **Tags** — inline `#tag` runs in PT Serif 700, 12px, `--ink-2`, `letter-spacing: 0.02em`, preserving original owner casing (see [Localization](#9-localization)), separated by ` · ` (no chips, no borders).
 7. **Fixed-height action slot** — pinned to the cell bottom with a fixed `min-height` (`104px` desktop, `112px` touch), vertically centred, holding either the full-width primary button (see [Buttons](#55-buttons)) or the reservation stamp (see [Rubber Stamps](#56-rubber-stamps)).
    The fixed slot height guarantees zero vertical layout shift across the card or its neighbours when reserving or cancelling.
 
@@ -160,11 +160,13 @@ Top to bottom:
 
 ### 5.5 Buttons
 
-All buttons are sharp rectangles, minimum 44px tall on touch devices and 36px on fine-pointer devices, text in PT Serif 700 at 15px.
+Standard buttons are sharp rectangles, minimum 44px tall on touch devices and 36px on fine-pointer devices, text in PT Serif 700 at 15px.
+Compact controls keep the 44px touch minimum but tighten on fine-pointer devices:
+`.btn-sm` (28px height, 13px text), `.rubric-btn` (28px height, 12px text), and `.cur-cell` (32px height, 13px mono text).
 
 | Variant | Rest | Hover (fine pointer only) | Pressed |
 | :--- | :--- | :--- | :--- |
-| Primary | `--ink` fill, `--paper` text, 1px `--ink` border | `translate(-3px, -3px)` + `box-shadow: 3px 3px 0 var(--vermilion)` | `translate(0, 0)`, no shadow |
+| Primary | `--ink` fill, `--paper` text, 1px `--ink` border | `translate(-3px, -3px)` + `box-shadow: 3px 3px 0 var(--vermilion)` | `translate(0, 0)`, `--ink-2` fill, no shadow |
 | Secondary | `--paper` fill, `--ink` text, 1px `--ink` border | `translate(-2px, -2px)` + `box-shadow: 2px 2px 0 var(--ink)` | `translate(0, 0)`, `--paper-sunk` fill |
 | Destructive | `--paper` fill, `--vermilion` text and border | as Secondary with a `--vermilion` offset | `--vermilion` fill, `--paper` text |
 | Text link | `--ink` text, 1px underline | `--vermilion` text | — |
@@ -240,7 +242,7 @@ Construction:
 ### 5.10 Modals & Toasts
 
 - Modal: `--paper` slip, 1px `--ink` border, Oxford rule under the title, `box-shadow: 6px 6px 0 var(--ink)`, max width 520px;
-  backdrop is `--ink` at 45% with no blur.
+  backdrop uses `--ink` at 45% in light mode and `--paper` at 72% in dark mode, with no blur.
 - The `409 ITEM_RESERVED` guard modal has a `--vermilion` labels-style kicker («ВНИМАНИЕ» / "WARNING"), offers «В архив» (primary) and «Удалить всё равно» (destructive), and maps to `DELETE ...?force=true` only on explicit confirmation ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)).
 - Toast: a teleprinter strip — `--ink` fill, `--paper` text, JetBrains Mono 13px, bottom-centre, auto-dismiss after 3s, announced via `aria-live="polite"`.
 
@@ -255,7 +257,7 @@ It renders no data, no view names, and no link to `/admin` ([ADR 0004](adr/0004-
   none on the page surface.
   Up to 4 faint ink specks/blots (inline SVG, `--ink` at 6% light / 3% dark) sit at fixed positions in the outer page margins only, never behind text, and are hidden below 1280px viewport width.
 - **Glyphs (allowed):**
-  `№`, `§`, `☞`, `✂`, `↗`, `✕`, `↻`, `▾`, `·`, `—`, `«»`.
+  `№`, `§`, `☞`, `✂`, `↗`, `←`, `⌘`, `≈`, `✕`, `↻`, `▾`, `·`, `—`, `«»`.
   Use inline SVG if a glyph is missing from the font stack.
 - **Forbidden:**
   emoji, icon fonts, and icon component libraries.
@@ -269,7 +271,7 @@ It renders no data, no view names, and no link to `/admin` ([ADR 0004](adr/0004-
 ## 8. Accessibility
 
 - Focus ring: `outline: 2px solid var(--ink); outline-offset: 2px` on every focusable element, never removed.
-- Tap targets ≥ 44×44px on touch devices.
+- Tap targets ≥ 44×44px on touch devices (inline metadata links inside dense admin ledger rows, such as the shop-domain link beside `#tag` runs, stay inline to preserve row rhythm).
 - All state is conveyed in text (stamps, labels), never by colour alone.
 - Language attribute (`lang="ru"` / `lang="en"`) follows the active locale.
 
