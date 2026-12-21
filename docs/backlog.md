@@ -11,29 +11,7 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- **Layer 1a — Photo-slot-aware broadsheet packer & dual-mode `3×2` card layout (`feature/photo-aware-packer`)**
-  - **Gear & Wave:**
-    Gear 2, Wave 1 (runs in parallel with Layer 1b).
-  - **Core files:**
-    `frontend/src/lib/broadsheetPacker.ts`, `frontend/src/components/ItemEntry.tsx`, `frontend/src/styles/app.css`, `frontend/src/lib/broadsheetPacker.test.ts`.
-  - **Spec & Human Gates:**
-    UI changes explicitly authorized in [DESIGN.md](DESIGN.md#4-grid-rules-and-layout) and [DESIGN.md §5.2](DESIGN.md#52-item-entry-public-vintage-broadsheet-ad-card).
-    Score candidate `(w, h, layoutVariant)` placements directly against each slot's real rendered `.ad-plate` aspect ratio (accounting for `cols`, ribbon, and description), add top-plate stacked `1.5×1` (`3×2`) layout for wide landscape photos while keeping horizontal-split `1.5×1` for portrait photos, route unmeasured external URLs (`width: null`) to square-ish slots (`2×3` / `4×2`), raise crop-loss weight over queue-order penalty with lookahead `6–8`, and apply a soft anti-banding penalty against 3+ identical spans on the same baseline while preserving 0 overlaps, 0 internal holes, and straight bottom edges.
-  - **Verification:**
-    `cd frontend && npm run typecheck && npm test && npm run lint:design && npm run build`
-
-- **Layer 1b — Seeded mock layout-demo dataset generator (`feature/layout-demo-seed`)**
-  - **Gear & Wave:**
-    Gear 2, Wave 1 (runs in parallel with Layer 1a).
-  - **Core files:**
-    `src/db/database.ts`, `src/db/migrate.ts`, `src/modules/items/service.ts`, `src/modules/views/service.ts`.
-  - **Suggested files to create:**
-    `seed-layout-demo.mjs` under `scripts/` and `seed-layout-demo.test.ts` under `tests/`.
-  - **Spec & Human Gates:**
-    Zero governed contract or UI modifications;
-    pure-Node deterministic generator writing to a configurable data directory (defaulting to gitignored `.local/demo-data`) with synthetic labeled PNG/JPEG plates covering wide-canvas/wide-subject, tall-canvas/tall-subject, wide-canvas/tall-subject (centered & off-center), tall-canvas/wide-subject, square-canvas (`1:1`) with tall/wide/full-bleed subjects, non-white uniform backgrounds (`#EFEFEF`, `#161616`), no-photo card, and external URLs (`width: null`) with short and long descriptions, plus a seeded public view for local browser inspection.
-  - **Verification:**
-    `npm run typecheck && npm test`
+- None currently queued (awaiting Layer 1 visual inspection sign-off before unblocking Layer 2a).
 
 ## Ready, unblocked
 <!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
@@ -62,7 +40,8 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
   - **Spec & Human Gates:**
     Visual behavior explicitly authorized in [DESIGN.md §4](DESIGN.md#4-grid-rules-and-layout) and [DESIGN.md §5.4](DESIGN.md#54-photo-treatment).
     Consume `image.contentBox` to compute safe crop bounds `[minSafeAR, maxSafeAR]` in the packer and set `object-position` to the foreground center;
-    when `image.bgColor !== null` and `cover` would still clip the foreground `contentBox`, render `object-fit: contain` inside an inner media backdrop painted with `image.bgColor` (applying desktop hover greyscale to the inner media wrapper while keeping `.plate-stamp-wrap` outside it).
+    when `image.bgColor !== null` and `cover` would still clip the foreground `contentBox`, render `object-fit: contain` inside an inner media backdrop painted with `image.bgColor` (applying desktop hover greyscale to the inner media wrapper while keeping `.plate-stamp-wrap` outside it);
+    clean up unused `classifyItemAspect` export from `frontend/src/lib/broadsheetPacker.ts` if no longer referenced in production.
   - **Verification:**
     `cd frontend && npm run typecheck && npm test && npm run lint:design && npm run build`
 
