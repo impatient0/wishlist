@@ -4,7 +4,7 @@ import { formatItemNumber } from '../../lib/format';
 interface AdminThumbnailProps {
   imageUrl: string | null;
   alt: string;
-  catalogNumber?: number;
+  catalogNumber: number;
 }
 
 // DESIGN.md §5.3 & §5.4: 64x48 admin thumbnails are always rendered in full colour.
@@ -51,7 +51,7 @@ export function AdminThumbnail({ imageUrl, alt, catalogNumber }: AdminThumbnailP
           fontSize="12"
           fontWeight="700"
         >
-          {catalogNumber !== undefined ? formatItemNumber(catalogNumber) : '—'}
+          {formatItemNumber(catalogNumber)}
         </text>
       </svg>
     </div>

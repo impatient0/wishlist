@@ -287,7 +287,7 @@ function jsonRequest(method: 'POST' | 'PATCH', body: unknown): RequestInit {
   };
 }
 
-export function fetchAdminSession(signal?: AbortSignal): Promise<AdminSessionResponse> {
+export function fetchAdminSession(signal: AbortSignal): Promise<AdminSessionResponse> {
   return requestJson<AdminSessionResponse>('/api/admin/session', { method: 'GET', signal });
 }
 
@@ -299,8 +299,9 @@ export function logoutAdmin(): Promise<AdminLogoutResponse> {
   return requestJson<AdminLogoutResponse>('/api/admin/session', { method: 'DELETE' });
 }
 
+// `signal` is omitted by non-abortable refresh/retry calls in AdminPage.tsx.
 export function fetchAdminItems(
-  params: ListAdminItemsParams = {},
+  params: ListAdminItemsParams,
   signal?: AbortSignal,
 ): Promise<AdminItemsResponse> {
   const qs = new URLSearchParams();
@@ -343,7 +344,7 @@ export function restoreAdminItem(id: string): Promise<AdminItemResponse> {
   });
 }
 
-export function deleteAdminItem(id: string, force = false): Promise<DeleteEntityResponse> {
+export function deleteAdminItem(id: string, force: boolean): Promise<DeleteEntityResponse> {
   const query = force ? '?force=true' : '';
   return requestJson<DeleteEntityResponse>(
     `/api/admin/items/${encodeURIComponent(id)}${query}`,
@@ -354,14 +355,10 @@ export function deleteAdminItem(id: string, force = false): Promise<DeleteEntity
 export function uploadAdminItemImage(
   id: string,
   file: Blob,
-  filename?: string,
+  filename: string,
 ): Promise<AdminItemResponse> {
   const formData = new FormData();
-  if (filename) {
-    formData.append('file', file, filename);
-  } else {
-    formData.append('file', file);
-  }
+  formData.append('file', file, filename);
   return requestJson<AdminItemResponse>(`/api/admin/items/${encodeURIComponent(id)}/image`, {
     method: 'POST',
     body: formData,
@@ -397,8 +394,8 @@ export function deleteAdminView(id: string): Promise<DeleteEntityResponse> {
 
 export function fetchAdminViewPreview(
   id: string,
-  currency?: string | null,
-  signal?: AbortSignal,
+  currency: string | null,
+  signal: AbortSignal,
 ): Promise<ViewPreviewResponse> {
   const query = currency ? `?currency=${encodeURIComponent(currency)}` : '';
   return requestJson<ViewPreviewResponse>(
