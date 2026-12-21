@@ -63,9 +63,12 @@ function isValidationError(error: FastifyError): boolean {
   );
 }
 
-function requiresPrivacyHeaders(rawUrl: string): boolean {
+function getPathname(rawUrl: string): string {
   const queryIndex = rawUrl.indexOf('?');
-  const pathname = queryIndex === -1 ? rawUrl : rawUrl.slice(0, queryIndex);
+  return queryIndex === -1 ? rawUrl : rawUrl.slice(0, queryIndex);
+}
+
+function requiresPrivacyHeaders(pathname: string): boolean {
   return (
     pathname === '/' ||
     pathname === '/v' ||
@@ -73,6 +76,10 @@ function requiresPrivacyHeaders(rawUrl: string): boolean {
     pathname === '/api/public/views' ||
     pathname.startsWith('/api/public/views/')
   );
+}
+
+function isAdminShellPath(pathname: string): boolean {
+  return pathname === '/admin' || pathname.startsWith('/admin/');
 }
 
 export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
@@ -150,11 +157,14 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     clock,
   });
 
-  // ADR 0004, ADR 0006 & ADR 0007: enforce anti-index and no-referrer headers on /, /v/*, and /api/public/views/*, including errors and 404s.
+  // ADR 0004, ADR 0006 & ADR 0007: enforce anti-index and no-referrer on /, /v/*, and /api/public/views/* (including errors/404s), and same-origin referrer on /admin* so cookie-authenticated writes retain the Referer CSRF fallback.
   app.addHook('onSend', async (request, reply, payload) => {
-    if (requiresPrivacyHeaders(request.url)) {
+    const pathname = getPathname(request.url);
+    if (requiresPrivacyHeaders(pathname)) {
       reply.header('X-Robots-Tag', 'noindex, nofollow');
       reply.header('Referrer-Policy', 'no-referrer');
+    } else if (isAdminShellPath(pathname)) {
+      reply.header('Referrer-Policy', 'same-origin');
     }
     return payload;
   });
