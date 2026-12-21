@@ -404,3 +404,6 @@ These checks keep autonomous slices from drifting back to generic SaaS defaults:
 - **Horizontal-split-only `1.5×1` (`3×2`) cards for landscape photos:**
   Rejected because a `44%`-width left media split produces a `~0.60–0.74` portrait `.ad-plate`, severely cropping wide product shots;
   `1.5×1` is dual-mode (horizontal split for portrait subjects, top-plate stacked for wide landscape subjects) and the packer scores actual `.ad-plate` aspect ratios directly.
+- **`1×1`-only, per-item-mixed, or view-capped `pol-ink` polarity for multi-item shops:**
+  Rejected because flipping between light and dark cards inside the same shop (across sibling items or between `1×1` and larger spans) clashes more loudly than differing rules, and adding a domain-count cap introduces view-dependent state;
+  `deriveAdVisualRecipe` keys cosmetic finishes (including `1×1` `archetype`) on the shop link's second-level domain label and applies `pol-ink` across all photo-card dimensions without a view-level cap.
