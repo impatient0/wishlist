@@ -21,6 +21,7 @@ import {
 } from '../../lib/adminState';
 import { getDictionary, type Dictionary } from '../../lib/i18n';
 import type { Locale } from '../../lib/prefs';
+import { ModalDialog } from '../ModalDialog';
 
 interface ItemFormModalProps {
   initialItem: AdminItemDto | null;
@@ -113,16 +114,6 @@ export function ItemFormModal({
     },
     [dict.adminImageTooLarge, dict.adminImageUnsupported],
   );
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !submitting) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, submitting]);
 
   // Clipboard image paste support while Upload / Paste tab is active.
   useEffect(() => {
@@ -285,37 +276,16 @@ export function ItemFormModal({
   const urlError = mapFieldError(errors.imageUrl, dict);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !submitting) {
-          onClose();
-        }
-      }}
+    <ModalDialog
+      titleId="item-modal-title"
+      title={activeItem === null ? dict.adminNewItem.replace(/^\+\s*/, '') : dict.adminEditItem}
+      maxWidthClass="max-w-[520px]"
+      ruleMarginClass="mb-5"
+      closeLabel={dict.close}
+      dismissDisabled={submitting}
+      onClose={onClose}
     >
-      <div
-        className="modal w-full max-w-[520px] p-6 max-h-[90vh] overflow-y-auto"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="item-modal-title"
-      >
-        <div className="flex justify-between items-start gap-2">
-          <h2 id="item-modal-title" className="t-display text-[24px]">
-            {activeItem === null ? dict.adminNewItem.replace(/^\+\s*/, '') : dict.adminEditItem}
-          </h2>
-          <button
-            type="button"
-            className="modal-close"
-            disabled={submitting}
-            onClick={onClose}
-            aria-label={dict.close}
-          >
-            ✕
-          </button>
-        </div>
-        <div className="oxford mt-3 mb-5" />
-
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div>
             <label htmlFor="item-name" className="t-label block mb-1.5">
               {dict.adminItemNameLabel}
@@ -645,8 +615,7 @@ export function ItemFormModal({
               {dict.adminCancel}
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </ModalDialog>
   );
 }
