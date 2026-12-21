@@ -550,6 +550,7 @@
   height: 100%;
   overflow: hidden;
   padding: 9px 10px 10px;
+  container-type: inline-size;
 }
 
 @media (min-width: 640px) {
@@ -998,12 +999,6 @@ html[data-mode='dark'] .ad-card.pol-ink {
   overflow: hidden;
 }
 
-.ad-typo-stamp-wrap {
-  margin: 8px auto 2px;
-  display: inline-flex;
-  justify-content: center;
-}
-
 /* Three vintage price callouts */
 .ad-footer {
   flex-shrink: 0;
@@ -1100,7 +1095,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   white-space: nowrap;
 }
 
-/* DESIGN.md §5.6: rubber stamps & compact paper-backed photo-plate stamps (>= 12px) */
+/* DESIGN.md §5.6: distressed raw rubber stamps & enlarged card-overlay stamps (>= 15px) */
 .stamp {
   position: relative;
   display: inline-block;
@@ -1109,7 +1104,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   font-size: 15px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  line-height: 1.1;
+  line-height: 1.08;
   user-select: none;
   border: 3px solid currentColor;
   padding: 8px 14px;
@@ -1132,10 +1127,10 @@ html[data-mode='dark'] .ad-card.pol-ink {
 }
 
 .stamp-other {
-  color: color-mix(in srgb, var(--ink) 70%, transparent);
+  color: var(--ink);
 }
 
-.plate-stamp-wrap {
+.card-stamp-wrap {
   position: absolute;
   inset: 0;
   display: flex;
@@ -1143,41 +1138,52 @@ html[data-mode='dark'] .ad-card.pol-ink {
   justify-content: center;
   padding: 6px;
   pointer-events: none;
+  z-index: 10;
+  --stamp-dx-scale: 0.5;
 }
 
-.plate-stamp-backing {
+.card-stamp-backing {
   display: inline-block;
+  max-width: 100%;
+}
+
+/* DESIGN.md §5.6: keep paper backing exclusively on light-mode pol-ink cards so raw stamps never vanish on inverted ink. */
+html[data-mode='light'] .ad-card.pol-ink .card-stamp-backing {
   background: var(--paper);
-  padding: 2px;
-  box-shadow: 2px 2px 0 var(--ink);
-  max-width: 96%;
+  padding: 3px;
 }
 
-.plate-stamp-backing.backing-mine {
-  box-shadow: 2px 2px 0 var(--vermilion);
+html[data-mode='light'] .ad-card.pol-ink .card-stamp-backing.backing-mine {
+  box-shadow: 4px 4px 0 var(--vermilion);
 }
 
-.stamp-mini {
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  border-width: 2px;
-  padding: 4px 6px;
-  display: block;
+.stamp-card {
+  font-size: clamp(18px, 10.6cqw, 28px);
+  letter-spacing: 0.08em;
+  border-width: 4px;
+  padding: 10px 16px;
   white-space: nowrap;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.stamp-mini::after {
-  inset: 2px;
-  border-width: 1px;
+.stamp-card::after {
+  inset: 3.5px;
+  border-width: 1.5px;
+}
+
+.stamp-card.stamp-long {
+  font-size: clamp(14px, 8.8cqw, 23.5px);
+  letter-spacing: 0.04em;
+  padding: 9px 10px;
 }
 
 @media (min-width: 640px) {
-  .stamp-mini {
-    letter-spacing: 0.09em;
-    padding: 4px 7px;
+  .card-stamp-wrap {
+    --stamp-dx-scale: 1;
+  }
+
+  html[data-mode='light'] .ad-card.pol-ink .card-stamp-backing {
+    padding: 4px;
   }
 }
 
@@ -1462,12 +1468,20 @@ html[data-mode='dark'] .ad-card.pol-ink {
   align-items: center;
   justify-content: center;
   gap: 8px 12px;
+  overflow: hidden;
 }
 
 .slip-footer .stamp {
-  font-size: 13px;
-  padding: 6px 11px;
-  border-width: 2.5px;
+  font-size: 18px;
+  letter-spacing: 0.13em;
+  padding: 8px 14px;
+  border-width: 3.5px;
+}
+
+.slip-footer .stamp.stamp-long {
+  font-size: 15px;
+  letter-spacing: 0.1em;
+  padding: 8px 11px;
 }
 
 @media (min-width: 640px) {
@@ -1507,9 +1521,16 @@ html[data-mode='dark'] .ad-card.pol-ink {
   }
 
   .slip-footer .stamp {
-    font-size: 15px;
-    padding: 8px 14px;
-    border-width: 3px;
+    font-size: 22px;
+    letter-spacing: 0.13em;
+    padding: 10px 20px;
+    border-width: 4px;
+  }
+
+  .slip-footer .stamp.stamp-long {
+    font-size: 19px;
+    letter-spacing: 0.1em;
+    padding: 10px 15px;
   }
 }
 

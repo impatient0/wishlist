@@ -190,7 +190,8 @@ Programmatic vintage variety (frame, polarity, header ribbon, `1×1` archetype, 
 - **Fine-pointer hover:**
   cards lift with an instant `translate(-2px, -2px)` and `3px 3px 0 var(--ink)` hard offset (`var(--vermilion)` on light-mode ink-block cards) while photos colourise per [Photo Treatment](#54-photo-treatment).
 - **Reservation signal on grid cards:**
-  reserved cards display a compact distressed rubber stamp on a crisp opaque `--paper` backing slip (hard `2px` offset in `--vermilion` for `reserved_by_me` or `--ink` for `reserved_by_other`) centred over the photo plate — or inline above the price callout on reserved photo-less cards — so the stamp stays legible over any photo colour and never covers the item name or price.
+  reserved cards display an enlarged raw distressed rubber stamp (no card wash or blur) centred over the whole card across all geometries — including photo-less typographic display ads — so the reservation status reads unmistakably like a stamped broadsheet clipping.
+  On light-mode ink-block (`pol-ink`) cards only, the stamp mounts on a crisp `--paper` backing slip (with a hard `4px` `--vermilion` offset for `reserved_by_me`) so it never disappears into the `--ink` background.
 
 ### 5.3 Ledger Row (admin)
 
@@ -213,7 +214,7 @@ Programmatic vintage variety (frame, polarity, header ribbon, `1×1` archetype, 
   - When `image.contentBox` is persisted, centre `object-position` on the foreground box so off-centre subjects never clip before empty margin does.
   - For full-bleed photos (`image.bgColor === null`), always render `object-fit: cover`.
   - For uniform-background product packshots (`image.bgColor !== null`), render `object-fit: cover` while the assigned slot only trims expendable background margin, and switch to `object-fit: contain` over an inner media backdrop painted with `image.bgColor` whenever `cover` would clip the foreground `contentBox`.
-    Apply the desktop hover greyscale/contrast filter to that inner media wrapper (keeping `.plate-stamp-wrap` outside it) so the matte colour tracks the filtered photograph seamlessly without greyscaling vermilion stamps.
+    Apply the desktop hover greyscale/contrast filter to that inner media wrapper (keeping `.card-stamp-wrap` outside it at card level) so the matte colour tracks the filtered photograph seamlessly without greyscaling vermilion stamps.
 
 ### 5.5 Buttons
 
@@ -239,23 +240,24 @@ Reservation state on public entries is shown with an ink rubber stamp replacing 
 
 | State | Text (RU / EN) | Ink | Extra |
 | :--- | :--- | :--- | :--- |
-| `reserved_by_me` | «ВАШ ПОДАРОК» / "YOUR GIFT" | `--vermilion` | A compact secondary button «Отменить бронь» / "Cancel reservation" sits beneath the stamp |
-| `reserved_by_other` | «ЗАБРОНИРОВАНО» / "RESERVED" | `--ink` at 70% | Entry name and description switch to `--ink-2`; photo stays greyscale |
+| `reserved_by_me` | «ВАШ ПОДАРОК» / "YOUR GIFT" | `--vermilion` | In the Catalogue Slip modal, a full-width secondary button «Отменить бронь» / "Cancel reservation" replaces the stamp |
+| `reserved_by_other` | «ЗАБРОНИРОВАНО» / "RESERVED" | `--ink` | Entry name and description switch to `--ink-2`; photo stays greyscale |
 
 Construction:
 
-- **Full-size stamp (Catalogue Slip modal footer):**
-  JetBrains Mono 700 uppercase, `letter-spacing: 0.14em`, 15px (`13px` on `< 640px` mobile footer), `padding: 8px 14px`, framed by a heavy outer border (`3px solid currentColor`) and a distinct inset inner rule (`1.5px solid currentColor` with a 3px gap).
-- **Compact plate stamp (public grid cards):**
-  JetBrains Mono 700 uppercase, `letter-spacing: 0.09em`, `12px` (never below the 12px minimum), `border: 2px solid currentColor`, `padding: 4px 7px`, mounted on a solid `--paper` backing slip (`padding: 2px`, hard `2px` shadow in `--vermilion` for `reserved_by_me` or `--ink` for `reserved_by_other`) so contrast stays WCAG-compliant over any photograph.
+- **Footer stamp (Catalogue Slip modal for `reserved_by_other` only):**
+  JetBrains Mono 700 uppercase, `letter-spacing: 0.13em` (`0.10em` for 10+ character labels), `22px` desktop / `18px` mobile (`19px` / `15px` for 10+ character labels), `padding: 10px 20px` desktop / `8px 14px` mobile, framed by a heavy outer border (`4px` desktop / `3.5px` mobile `solid currentColor`) and a distinct inset inner rule (`1.5px solid currentColor`).
+  On `reserved_by_me` modals, omit the stamp and render the full-width secondary «Отменить бронь» / "Cancel reservation" button directly.
+- **Card-overlay raw stamp (public grid cards):**
+  JetBrains Mono 700 uppercase, `letter-spacing: 0.08em`, `clamp(18px, 10.6cqw, 28px)` (`clamp(14px, 8.8cqw, 23.5px)` and `letter-spacing: 0.04em` for 10+ character labels like `ЗАБРОНИРОВАНО`), `border-width: 4px`, `padding: 10px 16px` (`9px 10px` for long labels), rendered raw with zero card wash or blur directly over the full `.ad-card` (`z-index: 10`, `pointer-events: none`).
+  Only on light-mode `pol-ink` cards does the stamp mount on a `--paper` backing slip (`3px` mobile / `4px` desktop padding, plus a hard `4px` `--vermilion` offset on `reserved_by_me`) to stay legible against the inverted `--ink` background;
+  dark-mode `pol-ink` cards render raw.
 - **Natural position & rotation jitter:**
-  derive rotation (`−8°` to `−2.5°` or `+2.5°` to `+8°`, skipping near-horizontal angles) and subtle translation (`dx` in `±14px`, `dy` in `±4px`; `0` translation on compact plate stamps) deterministically from `hash(item.id)` so stamps look hand-pressed across cards yet stay stable across reloads.
+  derive rotation (`−8°` to `−2.5°` or `+2.5°` to `+8°`, skipping near-horizontal angles) and subtle translation (`dx` in `±14px`, `dy` in `±4px` in the modal footer; `dx` in `±6px` scaled `0.5×` on `< 640px` mobile and `dy` in `±14px` on card-overlay stamps) deterministically from `hash(item.id)` so stamps look hand-pressed across cards yet stay stable across reloads.
 - **Ink dirt mask:**
   a deterministic procedural SVG alpha-cutout mask (crisp paper-tooth micro-specks plus subtle, small dry-pressure patches that keep overall stamp density strong, with no `<filter>` dependency so it renders reliably across Chrome, Safari, and Telegram WebView) applied via `mask-image` gives visibly distressed rubber-stamp ink texture across borders and letter strokes while preserving bold legibility.
   Ship a fixed set of 6 mask variants and select one by hashing the item ID, so stamps on one page never look identical.
   No raster texture files.
-- A stamp never covers the item name or price;
-  on grid cards it sits over the photo plate (or inline above the price on photo-less ads), and inside the Catalogue Slip it sits in the pinned action footer.
 - Accessibility: the stamp text is real text, with the full status conveyed in the accessible name.
 
 ### 5.7 Perforated Recovery Stub & Sticker
@@ -309,10 +311,10 @@ Construction:
     centred `--paper` modal (`max-width: 540px`, `max-height: 88dvh`, `1px solid var(--ink)`, `box-shadow: 6px 6px 0 var(--ink)`).
     Pinned header displays the `#tag` rubric kicker, Playfair Display 700 24px title, `✕` close button, and Oxford rule.
     Scrollable body holds a height-capped (`270px`), `object-fit: contain` photo frame on `--paper-sunk` (so portrait and panoramic photos render uncropped), a ruled price bar with the outbound shop link button (`domain ↗`, `rel="noreferrer noopener"`), the full uncut description in PT Serif 15.5px, and all inline `#tags`.
-    Pinned footer holds either the full-width primary «Забронировать» / "Reserve" button or the full-size hand-pressed [Rubber Stamp](#56-rubber-stamps) (plus «Отменить бронь» / "Cancel reservation" for `reserved_by_me`).
+    Pinned footer holds either the full-width primary «Забронировать» / "Reserve" button (available), a full-width secondary «Отменить бронь» / "Cancel reservation" button (`reserved_by_me`), or the enlarged hand-pressed [Rubber Stamp](#56-rubber-stamps) (`reserved_by_other`).
   - **Mobile (`< 640px`):**
     full-width **docked bottom editorial sheet** (`max-height: 88dvh`, `border-top: 3px solid var(--ink)`, `1px` side borders, square corners, zero shadow) so the modal fits completely inside narrow phone screens:
-    pinned compact header (Playfair Display 700 20px title + 44×44 `✕` + Oxford rule), scrollable body with a height-capped `contain`-fit photo plate (`height: min(30dvh, 195px)`), compact price + shop button row, full description + `#tags`, and a **pinned thumb-zone action footer** keeping Reserve or Stamp + Cancel always visible without scrolling.
+    pinned compact header (Playfair Display 700 20px title + 44×44 `✕` + Oxford rule), scrollable body with a height-capped `contain`-fit photo plate (`height: min(30dvh, 195px)`), compact price + shop button row, full description + `#tags`, and a **pinned thumb-zone action footer** keeping `Reserve` (available), full-width `Cancel reservation` (`reserved_by_me`), or the enlarged footer stamp (`reserved_by_other`) always visible without scrolling.
 - The `409 ITEM_RESERVED` guard modal has a `--vermilion` labels-style kicker («ВНИМАНИЕ» / "WARNING"), offers «В архив» (primary) and «Удалить всё равно» (destructive), and maps to `DELETE ...?force=true` only on explicit confirmation ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)).
 - Toast: a teleprinter strip — `--ink` fill, `--paper` text, JetBrains Mono 13px, bottom-centre, auto-dismiss after 3s, announced via `aria-live="polite"`.
 
@@ -407,3 +409,6 @@ These checks keep autonomous slices from drifting back to generic SaaS defaults:
 - **`1×1`-only, per-item-mixed, or view-capped `pol-ink` polarity for multi-item shops:**
   Rejected because flipping between light and dark cards inside the same shop (across sibling items or between `1×1` and larger spans) clashes more loudly than differing rules, and adding a domain-count cap introduces view-dependent state;
   `deriveAdVisualRecipe` keys cosmetic finishes (including `1×1` `archetype`) on the shop link's second-level domain label and applies `pol-ink` across all photo-card dimensions without a view-level cap.
+- **Global paper backing, washes, stencils, or blur on reservation stamps:**
+  Rejected during mockup review because tiny plate-bound backing slips read weakly and paper washes/blur break the authentic stamped-document look;
+  enlarged raw solid-ink card-overlay stamps with deterministic position and rotation jitter are used directly over cards (keeping a `--paper` backing slip exclusively on light-mode `pol-ink` cards so stamps remain visible against the inverted `--ink` background), and the `reserved_by_me` Catalogue Slip modal drops the redundant stamp in favour of a full-width `Cancel reservation` button.

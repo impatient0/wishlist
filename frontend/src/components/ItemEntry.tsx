@@ -112,6 +112,7 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
         variant={mine ? 'mine' : 'other'}
         label={mine ? dict.yours : dict.taken}
         compact
+        backed={recipe.polarity === 'pol-ink'}
       />
     ) : null;
 
@@ -129,8 +130,8 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
 
   const matteColor = showPhotoImg && framing.fit === 'contain' ? framing.matteColor : null;
 
-  // DESIGN.md §5.4: apply hover/taken greyscale filter on .ad-plate-media so contain matte tracks the photo
-  // seamlessly while .plate-stamp-wrap remains an unfiltered sibling preserving vivid vermilion stamps.
+  // DESIGN.md §5.4 & §5.6: apply hover/taken greyscale filter on .ad-plate-media so contain matte tracks the photo
+  // seamlessly while .card-stamp-wrap sits outside .ad-hit at card level, preserving vivid vermilion stamps.
   const photoPlate = (
     <div className={`ad-plate ${showPhotoImg ? 'has-photo' : ''}`}>
       {showPhotoImg ? (
@@ -150,7 +151,6 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
       ) : (
         <PlaceholderPlate locale={locale} />
       )}
-      {stampNode ? <div className="plate-stamp-wrap">{stampNode}</div> : null}
     </div>
   );
 
@@ -167,7 +167,6 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
           <h3 className="ad-typo-title dim">{item.name}</h3>
           <div className="ad-typo-rule" aria-hidden="true" />
           {description.length > 0 ? <p className="ad-typo-desc">{description}</p> : null}
-          {stampNode ? <div className="ad-typo-stamp-wrap">{stampNode}</div> : null}
         </div>
         <div className="ad-footer">
           {renderPriceCallout(item, recipe.priceStyle, true, locale, dict.anyBudget)}
@@ -268,6 +267,7 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
       <button type="button" className="ad-hit" onClick={() => onSelect(item.id)}>
         {cardContent}
       </button>
+      {stampNode ? <div className="card-stamp-wrap">{stampNode}</div> : null}
     </article>
   );
 }

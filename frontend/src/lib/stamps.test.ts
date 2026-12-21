@@ -35,9 +35,22 @@ describe('deterministic rubber stamps (DESIGN.md §5.6)', () => {
     }
     expect(seenMasks.size).toBe(6);
 
+    const seenCardOffsets = new Set<string>();
+    for (let i = 0; i < 200; i += 1) {
+      const compact = getStampStyle(`gift-${i}`, true);
+      expect(compact.dx).toBeGreaterThanOrEqual(-6);
+      expect(compact.dx).toBeLessThanOrEqual(6);
+      expect(compact.dy).toBeGreaterThanOrEqual(-14);
+      expect(compact.dy).toBeLessThanOrEqual(14);
+      seenCardOffsets.add(`${compact.dx},${compact.dy}`);
+    }
+    expect(seenCardOffsets.size).toBeGreaterThan(10);
+
     const compact = getStampStyle('item-alpha', true);
-    expect(compact.dx).toBe(0);
-    expect(compact.dy).toBe(0);
+    expect(compact.dx).toBeGreaterThanOrEqual(-6);
+    expect(compact.dx).toBeLessThanOrEqual(6);
+    expect(compact.dy).toBeGreaterThanOrEqual(-14);
+    expect(compact.dy).toBeLessThanOrEqual(14);
     expect(compact.rotationDeg).toBe(first.rotationDeg);
     expect(compact.maskIndex).toBe(first.maskIndex);
   });
