@@ -11,30 +11,7 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
 ## Do next
 <!-- High-leverage, unblocked, spec-complete items ready for immediate execution or dispatch (Open Decisions = 0, identified Core files, and verification command). -->
 
-- None currently queued (awaiting Layer 1 visual inspection sign-off before unblocking Layer 2a).
-
-## Ready, unblocked
-<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
-
-- None currently queued.
-
-## Gated on an in-flight milestone
-<!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
-
-- **Layer 2a — Backend image framing & uniform-background analysis (`feature/image-content-analysis`)**
-  - **Unblocking condition:**
-    Visual inspection sign-off on Layer 1 using the local mock dataset server.
-  - **Core files:**
-    `package.json`, `src/modules/items/images.ts`, `src/modules/items/repository.ts`, `src/modules/items/schemas.ts`, `src/modules/items/service.ts`, `src/server.ts`, `frontend/src/lib/api.ts`.
-  - **Spec & Human Gates:**
-    Schema, `sharp` dependency, and `ItemImage` DTO changes explicitly authorized in [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md) (`003_item_image_analysis.sql`) and [ADR 0006](adr/0006-api-contract.md).
-    Add `sharp` (`cache(false)`, `concurrency(1)`), migration `003_item_image_analysis.sql`, border-flood uniform-background + foreground `contentBox` extraction plus gradient-energy focal fallback for full-bleed uploads, idempotent startup backfill for `image_analyzed_at IS NULL`, and full DTO propagation (`bgColor`, `contentBox`) across backend and frontend types/tests with zero compatibility shims.
-  - **Verification:**
-    `npm run typecheck && npm test` and `cd frontend && npm run typecheck && npm test && npm run lint:design && npm run build`
-
 - **Layer 2b — Frontend safe-trim packing, focal `object-position`, & matched-matte `contain` (`feature/smart-photo-matte`)**
-  - **Unblocking condition:**
-    Layer 2a (`feature/image-content-analysis`) merged to `main`.
   - **Core files:**
     `frontend/src/lib/broadsheetPacker.ts`, `frontend/src/components/ItemEntry.tsx`, `frontend/src/styles/app.css`.
   - **Spec & Human Gates:**
@@ -44,6 +21,16 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
     clean up unused `classifyItemAspect` export from `frontend/src/lib/broadsheetPacker.ts` if no longer referenced in production.
   - **Verification:**
     `cd frontend && npm run typecheck && npm test && npm run lint:design && npm run build`
+
+## Ready, unblocked
+<!-- Clear scope, identified Core files, and unambiguous acceptance criteria (Open Decisions = 0); can be picked up by a Worker subagent at any time without human input. -->
+
+- None currently queued.
+
+## Gated on an in-flight milestone
+<!-- Clear scope, but blocked until a named feature or refactor lands; must state the exact unblocking condition. -->
+
+- None currently gated.
 
 ## Needs a decision
 <!-- Blocked on an explicit product, UX, or architectural question; must state the concrete question to ask the user. -->
