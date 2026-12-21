@@ -715,12 +715,23 @@ html[data-mode='dark'] .ad-card.pol-ink {
   position: relative;
 }
 
+/* DESIGN.md §5.4: filter the media wrapper (not img) so contain matte tracks greyscale while sibling stamps stay vivid. */
+.ad-plate-media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: filter 150ms ease-out;
+}
+
 .ad-plate img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: filter 150ms ease-out;
+}
+
+.ad-plate-media.is-contain img {
+  object-fit: contain;
 }
 
 .ad-plate svg {
@@ -729,7 +740,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   height: 100%;
 }
 
-.ad-card.taken .ad-plate.has-photo img {
+.ad-card.taken .ad-plate.has-photo .ad-plate-media {
   filter: grayscale(1) contrast(1.05);
 }
 
@@ -2047,24 +2058,24 @@ select.select-field::picker-icon {
     text-underline-offset: 2px;
   }
 
-  .ad-plate.has-photo img {
+  .ad-plate.has-photo .ad-plate-media {
     filter: grayscale(1) contrast(1.05);
   }
 
-  .ad-card:hover .ad-plate.has-photo img,
-  .ad-card:focus-within .ad-plate.has-photo img {
+  .ad-card:hover .ad-plate.has-photo .ad-plate-media,
+  .ad-card:focus-within .ad-plate.has-photo .ad-plate-media {
     filter: none;
   }
 
-  .ad-card.taken:hover .ad-plate.has-photo img,
-  .ad-card.taken:focus-within .ad-plate.has-photo img {
+  .ad-card.taken:hover .ad-plate.has-photo .ad-plate-media,
+  .ad-card.taken:focus-within .ad-plate.has-photo .ad-plate-media {
     filter: grayscale(1) contrast(1.05);
   }
 }
 
 /* DESIGN.md §7: disable even the photo colorisation transition under reduced motion. */
 @media (prefers-reduced-motion: reduce) {
-  .ad-plate img {
+  .ad-plate-media {
     transition: none;
   }
 }

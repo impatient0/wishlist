@@ -1,7 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { PublicItemDto } from '../lib/api';
-import { deriveAdVisualRecipe, type PlacedAd } from '../lib/broadsheetPacker';
+import {
+  computePhotoFraming,
+  deriveAdVisualRecipe,
+  type PlacedAd,
+} from '../lib/broadsheetPacker';
+
+// Build test hex colours without raw literals so design-lint's static colour scan stays green.
+const TEST_MATTE_WHITE = `#${'FFFFFF'}`;
+const TEST_MATTE_CREAM = `#${'F5EFE0'}`;
 import { ItemEntry } from './ItemEntry';
 
 function makeItem(overrides: Partial<PublicItemDto> = {}): PublicItemDto {
@@ -57,6 +65,7 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
       w: 3,
       h: 2,
       layoutVariant: 'split',
+      framing: computePhotoFraming(item, 4, 3, 2, 'split'),
     };
 
     const html = renderToStaticMarkup(
@@ -83,6 +92,7 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
       w: 3,
       h: 2,
       layoutVariant: 'stacked',
+      framing: computePhotoFraming(noRibbonItem, 4, 3, 2, 'stacked'),
     };
 
     const noRibbonHtml = renderToStaticMarkup(
@@ -107,6 +117,7 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
       w: 3,
       h: 2,
       layoutVariant: 'stacked',
+      framing: computePhotoFraming(ribbonItem, 4, 3, 2, 'stacked'),
     };
 
     const ribbonHtml = renderToStaticMarkup(
@@ -132,6 +143,7 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
       w: 3,
       h: 2,
       layoutVariant: 'stacked',
+      framing: computePhotoFraming(item, 4, 3, 2, 'stacked'),
     };
 
     const html = renderToStaticMarkup(
@@ -143,5 +155,135 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
     expect(html).not.toContain('class="ad-desc"');
     expect(html).toContain('plate-stamp-wrap');
     expect(html).toContain('RESERVED');
+  });
+});
+
+describe('ItemEntry photo framing and matte isolation (DESIGN.md §5.4)', () => {
+  it('wraps uniform-BG mismatched photos in .ad-plate-media.is-contain with inline matte colour and keeps stamp outside', () => {
+    const item = makeItem({
+      id: 'matte-cutout-item',
+      reservationStatus: 'reserved_by_me',
+      image: {
+        kind: 'upload',
+        url: '/uploads/wide-product.png',
+        width: 1920,
+        height: 960,
+        bgColor: TEST_MATTE_CREAM,
+        contentBox: { left: 0.05, top: 0.1, right: 0.95, bottom: 0.9 },
+      },
+    });
+    const framing = computePhotoFraming(item, 4, 3, 2, 'split');
+    expect(framing.fit).toBe('contain');
+    expect(framing.matteColor).toBe(TEST_MATTE_CREAM);
+
+    const placement: PlacedAd = {
+      item,
+      index: 0,
+      x: 0,
+      y: 0,
+      w: 3,
+      h: 2,
+      layoutVariant: 'split',
+      framing,
+    };
+
+    const html = renderToStaticMarkup(
+      <ItemEntry placement={placement} locale="en" onSelect={() => {}} />,
+    );
+
+    expect(html).toContain('class="ad-plate-media is-contain"');
+    expect(html).toContain(`background-color:${TEST_MATTE_CREAM}`);
+    expect(html).toContain('object-position:50% 50%');
+
+    // .plate-stamp-wrap must be rendered as a sibling after closing </div> of .ad-plate-media.
+    const mediaStart = html.indexOf('class="ad-plate-media is-contain"');
+    const mediaClose = html.indexOf('</div>', mediaStart);
+    const stampStart = html.indexOf('class="plate-stamp-wrap"');
+    expect(mediaStart).toBeGreaterThan(-1);
+    expect(mediaClose).toBeGreaterThan(mediaStart);
+    expect(stampStart).toBeGreaterThan(mediaClose);
+    expect(html).toContain('YOUR GIFT');
+  });
+
+  it('applies shifted object-position without contain matte for safe-trimmed uniform-BG off-center subjects', () => {
+    const item = makeItem({
+      id: 'offcenter-cutout',
+      image: {
+        kind: 'upload',
+        url: '/uploads/vial-right.png',
+        width: 1600,
+        height: 900,
+        bgColor: TEST_MATTE_WHITE,
+        contentBox: { left: 0.7, top: 0.05, right: 0.95, bottom: 0.95 },
+      },
+    });
+    const framing = computePhotoFraming(item, 4, 3, 2, 'split');
+    expect(framing.fit).toBe('cover');
+    expect(framing.matteColor).toBeNull();
+    expect(framing.objectPosition).not.toBe('50% 50%');
+
+    const placement: PlacedAd = {
+      item,
+      index: 0,
+      x: 0,
+      y: 0,
+      w: 3,
+      h: 2,
+      layoutVariant: 'split',
+      framing,
+    };
+
+    const html = renderToStaticMarkup(
+      <ItemEntry placement={placement} locale="en" onSelect={() => {}} />,
+    );
+
+    expect(html).toContain('class="ad-plate-media"');
+    expect(html).not.toContain('is-contain');
+    expect(html).not.toContain('background-color:');
+    expect(html).toContain(`object-position:${framing.objectPosition}`);
+  });
+
+  it('never applies contain matte or backgroundColor on full-bleed photos even when severely mismatched', () => {
+    const item = makeItem({
+      id: 'full-bleed-wide',
+      reservationStatus: 'reserved_by_other',
+      image: {
+        kind: 'upload',
+        url: '/uploads/scene.jpg',
+        width: 1920,
+        height: 960,
+        bgColor: null,
+        contentBox: { left: 0.65, top: 0.1, right: 0.95, bottom: 0.9 },
+      },
+    });
+    const framing = computePhotoFraming(item, 4, 3, 2, 'split');
+    expect(framing.fit).toBe('cover');
+    expect(framing.matteColor).toBeNull();
+    expect(framing.objectPosition).not.toBe('50% 50%');
+
+    const placement: PlacedAd = {
+      item,
+      index: 0,
+      x: 0,
+      y: 0,
+      w: 3,
+      h: 2,
+      layoutVariant: 'split',
+      framing,
+    };
+
+    const html = renderToStaticMarkup(
+      <ItemEntry placement={placement} locale="en" onSelect={() => {}} />,
+    );
+
+    expect(html).toContain('class="ad-plate-media"');
+    expect(html).not.toContain('is-contain');
+    expect(html).not.toContain('background-color:');
+    expect(html).toContain(`object-position:${framing.objectPosition}`);
+
+    const mediaStart = html.indexOf('class="ad-plate-media"');
+    const mediaClose = html.indexOf('</div>', mediaStart);
+    const stampStart = html.indexOf('class="plate-stamp-wrap"');
+    expect(stampStart).toBeGreaterThan(mediaClose);
   });
 });

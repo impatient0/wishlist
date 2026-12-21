@@ -1,12 +1,18 @@
-import type { PublicItemDto } from './api';
+import type { ImageContentBoxDto, PublicItemDto } from './api';
 import { extractSafeShopLink } from './format';
 import { hashString } from './stamps';
 
 // DESIGN.md §4 & §5.2: deterministic half-cell broadsheet skyline packer and vintage ad visual recipes.
 export type LogicalColumns = 2 | 3 | 4 | 5 | 6;
 export type SubSpan = 2 | 3 | 4;
-export type ItemAspect = 'wide' | 'wide15' | 'tall' | 'tall15' | 'standard';
 export type AdLayoutVariant = 'split' | 'stacked';
+export type PhotoFit = 'cover' | 'contain';
+
+export interface PhotoFraming {
+  fit: PhotoFit;
+  objectPosition: string;
+  matteColor: string | null;
+}
 
 export type AdFrame = 'frame-single' | 'frame-double' | 'frame-oxford' | 'frame-coupon';
 export type AdPolarity = 'pol-paper' | 'pol-ink';
@@ -30,7 +36,10 @@ export interface PlacedAd {
   w: SubSpan;
   h: SubSpan;
   layoutVariant: AdLayoutVariant;
+  framing: PhotoFraming;
 }
+
+type PlacedSlot = Omit<PlacedAd, 'framing'>;
 
 export interface PackResult {
   cols: LogicalColumns;
@@ -49,11 +58,17 @@ interface CandidateItem {
 
 interface SolveResult {
   sky: number[];
-  placed: PlacedAd[];
+  placed: PlacedSlot[];
   cost: number;
 }
 
-interface DesktopPackAttempt extends PackResult {
+interface DesktopPackAttempt {
+  cols: LogicalColumns;
+  subCols: number;
+  maxH: number;
+  placed: PlacedSlot[];
+  bottomGapArea: number;
+  internalHoles: number;
   cost: number;
 }
 
@@ -92,6 +107,10 @@ const CANONICAL_DESKTOP_SLOTS: ReadonlyArray<readonly [SubSpan, SubSpan, AdLayou
 ];
 
 const CROP_SEVERE_THRESHOLD = 0.4; // ~1.49x aspect crop before convex severe-crop penalty engages
+const SAFE_CLIP_EPSILON = 0.02; // 2% aspect tolerance absorbing rounding before uniform-BG contain fallback
+const SAFE_MARGIN_WEIGHT = 4.5; // gentle tie-break toward foreground subject aspect ratio within safe trim bounds
+const MATTE_OVERFLOW_WEIGHT = 14;
+const MATTE_QUAD_WEIGHT = 18;
 const QUEUE_SWAP_PENALTY = 1.4;
 const ANTI_BANDING_STEP = 3.5;
 const NO_PHOTO_MED_PENALTY = 16;
@@ -114,33 +133,6 @@ export function getLogicalColumns(viewportWidth: number): LogicalColumns {
     return 3;
   }
   return 2;
-}
-
-// DESIGN.md §4: zero-CLS synchronous aspect classification from persisted dimensions or content fallback.
-export function classifyItemAspect(item: PublicItemDto): ItemAspect {
-  if (item.image === null) {
-    return 'standard';
-  }
-
-  const { width, height } = item.image;
-  if (width !== null && height !== null && width > 0 && height > 0) {
-    const ratio = width / height;
-    if (ratio >= 1.7) {
-      return 'wide';
-    }
-    if (ratio >= 1.35) {
-      return 'wide15';
-    }
-    if (ratio <= 0.68) {
-      return 'tall';
-    }
-    if (ratio <= 0.85) {
-      return 'tall15';
-    }
-    return 'standard';
-  }
-
-  return item.description.trim().length >= 90 ? 'wide15' : 'standard';
 }
 
 function frameChromeLoss(frame: AdFrame, isMobile: boolean): { padX: number; padY: number } {
@@ -235,10 +227,145 @@ export function estimatePlateAspectRatio(
   return plateW / Math.max(1, plateH);
 }
 
+function normalizeContentBox(box: ImageContentBoxDto | null): ImageContentBoxDto | null {
+  if (box === null) {
+    return null;
+  }
+  const { left, top, right, bottom } = box;
+  if (
+    !Number.isFinite(left) ||
+    !Number.isFinite(top) ||
+    !Number.isFinite(right) ||
+    !Number.isFinite(bottom)
+  ) {
+    return null;
+  }
+  if (left < 0 || top < 0 || right > 1 || bottom > 1 || left >= right || top >= bottom) {
+    return null;
+  }
+  return box;
+}
+
+function safeTrimBounds(rawAR: number, box: ImageContentBoxDto) {
+  const bw = box.right - box.left;
+  const bh = box.bottom - box.top;
+  return {
+    minSafeAR: rawAR * bw,
+    maxSafeAR: rawAR / bh,
+    subjectAR: rawAR * (bw / bh),
+  };
+}
+
+function formatPct(value: number): string {
+  return `${Math.round(value * 10) / 10}%`;
+}
+
+function computeCroppedAxisPct(lo: number, hi: number, visibleFraction: number): string {
+  if (visibleFraction >= 1 - 1e-6) {
+    return '50%';
+  }
+  const span = hi - lo;
+  const center = (lo + hi) / 2;
+  const idealPos = (center - visibleFraction / 2) / (1 - visibleFraction);
+  const clampedIdeal = Math.max(0, Math.min(1, idealPos));
+
+  // Keep the foreground box inside the visible window even under ~15% responsive viewport width drift
+  // within a breakpoint, while centering it whenever slack allows (DESIGN.md §5.4).
+  if (visibleFraction > span) {
+    const guardFraction = Math.max(span, visibleFraction * 0.85);
+    const safeLo = Math.max(0, (hi - guardFraction) / (1 - guardFraction));
+    const safeHi = Math.min(1, lo / (1 - guardFraction));
+    if (safeLo <= safeHi) {
+      return formatPct(Math.max(safeLo, Math.min(safeHi, clampedIdeal)) * 100);
+    }
+  }
+
+  return formatPct(clampedIdeal * 100);
+}
+
+function computeCoverObjectPosition(rawAR: number, slotAR: number, box: ImageContentBoxDto): string {
+  if (slotAR < rawAR) {
+    return `${computeCroppedAxisPct(box.left, box.right, slotAR / rawAR)} 50%`;
+  }
+  if (slotAR > rawAR) {
+    return `50% ${computeCroppedAxisPct(box.top, box.bottom, rawAR / slotAR)}`;
+  }
+  return '50% 50%';
+}
+
+const DEFAULT_PHOTO_FRAMING: PhotoFraming = {
+  fit: 'cover',
+  objectPosition: '50% 50%',
+  matteColor: null,
+};
+
+// DESIGN.md §4 & §5.4: compute deterministic cover/contain fit, focal object-position, and matched matte colour.
+export function computePhotoFraming(
+  item: PublicItemDto,
+  cols: LogicalColumns,
+  w: SubSpan,
+  h: SubSpan,
+  layoutVariant: AdLayoutVariant,
+): PhotoFraming {
+  if (item.image === null) {
+    return DEFAULT_PHOTO_FRAMING;
+  }
+  const { width, height, bgColor } = item.image;
+  const contentBox = normalizeContentBox(item.image.contentBox);
+  if (width === null || height === null || width <= 0 || height <= 0 || contentBox === null) {
+    return DEFAULT_PHOTO_FRAMING;
+  }
+
+  const rawAR = width / height;
+  const slotAR = estimatePlateAspectRatio(item, cols, w, h, layoutVariant);
+
+  if (bgColor !== null) {
+    const { minSafeAR, maxSafeAR } = safeTrimBounds(rawAR, contentBox);
+    // Switch to matched-matte contain only when cover would clip the foreground box past rounding tolerance.
+    if (slotAR < minSafeAR * (1 - SAFE_CLIP_EPSILON) || slotAR > maxSafeAR * (1 + SAFE_CLIP_EPSILON)) {
+      return {
+        fit: 'contain',
+        objectPosition: '50% 50%',
+        matteColor: bgColor,
+      };
+    }
+  }
+
+  return {
+    fit: 'cover',
+    objectPosition: computeCoverObjectPosition(rawAR, slotAR, contentBox),
+    matteColor: null,
+  };
+}
+
+function finalizePlacements(slots: readonly PlacedSlot[], cols: LogicalColumns): PlacedAd[] {
+  return slots.map((slot) => ({
+    ...slot,
+    framing: computePhotoFraming(slot.item, cols, slot.w, slot.h, slot.layoutVariant),
+  }));
+}
+
 function cropLoss(photoAR: number, slotAR: number): number {
   const dist = Math.abs(Math.log(photoAR / slotAR));
   const excess = Math.max(0, dist - CROP_SEVERE_THRESHOLD);
   return dist * 18 + excess * excess * 95;
+}
+
+// DESIGN.md §4: uniform-BG cutouts trim expendable outer margin freely inside [minSafeAR, maxSafeAR]
+// with a gentle tie-breaker toward subjectAR, and smoothly penalize matte padding outside those bounds.
+function uniformCutoutLoss(rawAR: number, box: ImageContentBoxDto, slotAR: number): number {
+  const { minSafeAR, maxSafeAR, subjectAR } = safeTrimBounds(rawAR, box);
+  const subjectDist = Math.abs(Math.log(subjectAR / slotAR));
+  const safeCost = subjectDist * SAFE_MARGIN_WEIGHT;
+  if (slotAR < minSafeAR) {
+    const overflow = Math.log(minSafeAR / slotAR);
+    return safeCost + overflow * MATTE_OVERFLOW_WEIGHT + overflow * overflow * MATTE_QUAD_WEIGHT;
+  }
+  if (slotAR > maxSafeAR) {
+    const overflow = Math.log(slotAR / maxSafeAR);
+    return safeCost + overflow * MATTE_OVERFLOW_WEIGHT + overflow * overflow * MATTE_QUAD_WEIGHT;
+  }
+  return safeCost;
 }
 
 // DESIGN.md §4: unmeasured external URLs minimize expected + worst-case crop over portrait, square, and landscape,
@@ -275,9 +402,14 @@ function itemSlotCost(
   }
 
   const slotAR = estimatePlateAspectRatio(item, cols, w, h, layoutVariant);
-  const { width, height } = item.image;
+  const { width, height, bgColor } = item.image;
   if (width !== null && height !== null && width > 0 && height > 0) {
-    return cropLoss(width / height, slotAR);
+    const rawAR = width / height;
+    const contentBox = normalizeContentBox(item.image.contentBox);
+    if (bgColor !== null && contentBox !== null) {
+      return uniformCutoutLoss(rawAR, contentBox, slotAR);
+    }
+    return cropLoss(rawAR, slotAR);
   }
   return unmeasuredPhotoLoss(slotAR);
 }
@@ -300,7 +432,7 @@ function bestPreferredArea(item: PublicItemDto, cols: LogicalColumns): number {
 
 // DESIGN.md §4: soft anti-banding tie-breaker against 3+ consecutive identical (w, h) spans on the same y baseline.
 function antiBandingPenalty(
-  placed: readonly PlacedAd[],
+  placed: readonly PlacedSlot[],
   x: number,
   y: number,
   w: SubSpan,
@@ -399,7 +531,7 @@ function layoutVariantsForSpan(w: SubSpan, hasPhoto: boolean): readonly AdLayout
 }
 
 function packMobile(items: readonly PublicItemDto[], squareBottom: boolean): PackResult {
-  const columns: [PlacedAd[], PlacedAd[]] = [[], []];
+  const columns: [PlacedSlot[], PlacedSlot[]] = [[], []];
   const heights: [number, number] = [0, 0];
 
   for (let i = 0; i < items.length; i += 1) {
@@ -479,7 +611,10 @@ function packMobile(items: readonly PublicItemDto[], squareBottom: boolean): Pac
     }
   }
 
-  const placed = [...columns[0], ...columns[1]].sort((a, b) => a.y - b.y || a.x - b.x);
+  const placed = finalizePlacements(
+    [...columns[0], ...columns[1]].sort((a, b) => a.y - b.y || a.x - b.x),
+    2,
+  );
   const maxH = Math.max(heights[0], heights[1]);
   const usedArea = placed.reduce((sum, p) => sum + p.w * p.h, 0);
 
@@ -513,7 +648,7 @@ function tryDesktopPack(
   function solve(
     sky: readonly number[],
     remaining: readonly CandidateItem[],
-    placed: readonly PlacedAd[],
+    placed: readonly PlacedSlot[],
     cost: number,
   ): SolveResult | null {
     if (remaining.length === 0) {
@@ -626,7 +761,7 @@ function tryDesktopPack(
       const move = moves[mi]!;
       const picked = remaining[move.qi]!;
       const nextRem = [...remaining.slice(0, move.qi), ...remaining.slice(move.qi + 1)];
-      const nextPlaced: PlacedAd[] = [
+      const nextPlaced: PlacedSlot[] = [
         ...placed,
         {
           item: picked.item,
@@ -667,7 +802,7 @@ function tryDesktopPack(
 
 function packSimpleFallback(items: readonly PublicItemDto[], cols: LogicalColumns): PackResult {
   const subCols = cols * 2;
-  const placed: PlacedAd[] = items.map((item, index) => ({
+  const slots: PlacedSlot[] = items.map((item, index) => ({
     item,
     index,
     x: (index % cols) * 2,
@@ -677,14 +812,25 @@ function packSimpleFallback(items: readonly PublicItemDto[], cols: LogicalColumn
     layoutVariant: 'stacked',
   }));
   const maxH = Math.ceil(items.length / cols) * 2;
-  const usedArea = placed.length * 4;
+  const usedArea = slots.length * 4;
   return {
     cols,
     subCols,
     maxH,
-    placed,
+    placed: finalizePlacements(slots, cols),
     bottomGapArea: subCols * maxH - usedArea,
     internalHoles: 0,
+  };
+}
+
+function finalizeDesktopAttempt(attempt: DesktopPackAttempt): PackResult {
+  return {
+    cols: attempt.cols,
+    subCols: attempt.subCols,
+    maxH: attempt.maxH,
+    placed: finalizePlacements(attempt.placed, attempt.cols),
+    bottomGapArea: attempt.bottomGapArea,
+    internalHoles: attempt.internalHoles,
   };
 }
 
@@ -712,7 +858,8 @@ export function packBroadsheet(
 
   // Tiny filtered rubrics (N < cols): natural left-aligned placement without stretching across the full sheet.
   if (items.length < cols) {
-    return tryDesktopPack(items, cols, null, 7, 0) ?? packSimpleFallback(items, cols);
+    const tiny = tryDesktopPack(items, cols, null, 7, 0);
+    return tiny !== null ? finalizeDesktopAttempt(tiny) : packSimpleFallback(items, cols);
   }
 
   if (squareBottom) {
@@ -759,27 +906,13 @@ export function packBroadsheet(
     }
 
     if (best !== null) {
-      return {
-        cols: best.result.cols,
-        subCols: best.result.subCols,
-        maxH: best.result.maxH,
-        placed: best.result.placed,
-        bottomGapArea: best.result.bottomGapArea,
-        internalHoles: best.result.internalHoles,
-      };
+      return finalizeDesktopAttempt(best.result);
     }
   }
 
   const natural = tryDesktopPack(items, cols, null, 7, 0);
   if (natural !== null) {
-    return {
-      cols: natural.cols,
-      subCols: natural.subCols,
-      maxH: natural.maxH,
-      placed: natural.placed,
-      bottomGapArea: natural.bottomGapArea,
-      internalHoles: natural.internalHoles,
-    };
+    return finalizeDesktopAttempt(natural);
   }
 
   return packSimpleFallback(items, cols);
