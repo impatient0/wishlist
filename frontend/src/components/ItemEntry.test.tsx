@@ -10,6 +10,7 @@ import {
 // Build test hex colours without raw literals so design-lint's static colour scan stays green.
 const TEST_MATTE_WHITE = `#${'FFFFFF'}`;
 const TEST_MATTE_CREAM = `#${'F5EFE0'}`;
+import { extractSafeShopLink } from '../lib/format';
 import { ItemEntry } from './ItemEntry';
 
 function makeItem(overrides: Partial<PublicItemDto> = {}): PublicItemDto {
@@ -34,20 +35,27 @@ function makeItem(overrides: Partial<PublicItemDto> = {}): PublicItemDto {
   };
 }
 
-function findItemIdWithRibbon(wantRibbon: boolean): string {
-  for (let i = 0; i < 60; i += 1) {
+function findItemWithRibbon(wantRibbon: boolean): { id: string; link: string; host: string } {
+  const candidates = [
+    'https://camera-shop.example/screen',
+    ...Array.from({ length: 60 }, (_, i) => `https://camera-shop-${i}.example/screen`),
+  ];
+  for (let i = 0; i < candidates.length; i += 1) {
+    const link = candidates[i]!;
     const id = `w3-ribbon-${i}`;
-    if (deriveAdVisualRecipe(makeItem({ id }), 3, 2).ribbon === wantRibbon) {
-      return id;
+    if (deriveAdVisualRecipe(makeItem({ id, link }), 3, 2).ribbon === wantRibbon) {
+      return { id, link, host: extractSafeShopLink(link)!.host };
     }
   }
-  throw new Error(`Could not find item id with ribbon=${wantRibbon}`);
+  throw new Error(`Could not find shop domain with ribbon=${wantRibbon}`);
 }
 
 describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
   it('renders desktop 3x2 horizontal split layout for portrait photos', () => {
+    const picked = findItemWithRibbon(false);
     const item = makeItem({
-      id: findItemIdWithRibbon(false),
+      id: picked.id,
+      link: picked.link,
       image: {
         kind: 'upload',
         url: '/uploads/portrait.png',
@@ -79,11 +87,12 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
     expect(html).toContain('class="ad-horiz-copy"');
     expect(html).toContain('Hasselblad Focusing Screen');
     expect(html).toContain('Bright acute-matte replacement screen');
-    expect(html).toContain('camera-shop.example ↗');
+    expect(html).toContain(`${picked.host} ↗`);
   });
 
   it('renders desktop 3x2 top-plate stacked layout for landscape photos without duplicating host', () => {
-    const noRibbonItem = makeItem({ id: findItemIdWithRibbon(false) });
+    const noRibbonPicked = findItemWithRibbon(false);
+    const noRibbonItem = makeItem({ id: noRibbonPicked.id, link: noRibbonPicked.link });
     const noRibbonPlacement: PlacedAd = {
       item: noRibbonItem,
       index: 0,
@@ -106,9 +115,10 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
     expect(noRibbonHtml.indexOf('ad-plate')).toBeLessThan(noRibbonHtml.indexOf('ad-title'));
     expect(noRibbonHtml.indexOf('ad-title')).toBeLessThan(noRibbonHtml.indexOf('ad-desc'));
     expect(noRibbonHtml.indexOf('ad-desc')).toBeLessThan(noRibbonHtml.indexOf('ad-footer'));
-    expect(noRibbonHtml).toContain('camera-shop.example ↗');
+    expect(noRibbonHtml).toContain(`${noRibbonPicked.host} ↗`);
 
-    const ribbonItem = makeItem({ id: findItemIdWithRibbon(true) });
+    const ribbonPicked = findItemWithRibbon(true);
+    const ribbonItem = makeItem({ id: ribbonPicked.id, link: ribbonPicked.link });
     const ribbonPlacement: PlacedAd = {
       item: ribbonItem,
       index: 1,
@@ -126,12 +136,14 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
 
     expect(ribbonHtml).toContain('ad-ribbon-host');
     expect(ribbonHtml).not.toContain('ad-host-row');
-    expect(ribbonHtml).toContain('camera-shop.example');
+    expect(ribbonHtml).toContain(ribbonPicked.host);
   });
 
   it('omits description and renders paper-backed stamp cleanly in 3x2 stacked mode', () => {
+    const picked = findItemWithRibbon(false);
     const item = makeItem({
-      id: findItemIdWithRibbon(false),
+      id: picked.id,
+      link: picked.link,
       description: '   ',
       reservationStatus: 'reserved_by_other',
     });

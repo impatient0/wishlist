@@ -155,7 +155,7 @@ Each grid entry is a compact, guttered vintage newspaper advertisement box actin
 Sequential `№ XX` numbers are omitted from public grid cards so small packer lookahead swaps never read as out of order;
 cards carry a `§ <first-tag>` rubric kicker instead.
 
-Programmatic vintage variety is derived deterministically from `hash(item.id)` (stable across reloads, using only the canonical colour tokens and `border-radius: 0`, with every font size ≥ 12px):
+Programmatic vintage variety (frame, polarity, header ribbon, `1×1` archetype, and price callout) is derived deterministically from the shop link's second-level domain key (falling back to `hash(item.id)` when `item.link` is empty or invalid), so items from the same shop share one cosmetic finish while card size, `split` vs `stacked` layout, and photo framing stay strictly photo-driven (stable across reloads, using only the canonical colour tokens and `border-radius: 0`, with every font size ≥ 12px):
 
 - **Four printer's frame styles** (corner-square frames are explicitly excluded):
   1. **Single rule** (`1px solid var(--ink)`, ~40% of cards as quiet breathing room).
@@ -165,7 +165,7 @@ Programmatic vintage variety is derived deterministically from `hash(item.id)` (
 - **Polarity & header ribbons:**
   - Most cards sit on `--paper` with `--ink` text;
     roughly 1 in 4 cards sets its rubric kicker inside a solid inverted **header ribbon** (`--card-fg` fill, `--card-bg` uppercase text).
-  - Roughly 1 in 9 `1×1` photo cards and ~50% of photo-less cards use **Ink-Block polarity**:
+  - Roughly 1 in 9 photo cards (across all card dimensions, so multi-item shops stay consistent) and ~50% of photo-less cards use **Ink-Block polarity**:
     in light mode (`data-mode="light"`), `--card-bg` flips to `--ink` with `--paper` ink and a `--paper` inner rule;
     in dark mode (`data-mode="dark"`), ink-block cards soften to `--paper-sunk` with a `2px solid var(--ink)` outer border so dark mode never renders blinding cream slabs.
 - **Compositions by card shape & photo presence:**
