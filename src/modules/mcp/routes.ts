@@ -1,13 +1,13 @@
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, validateHostHeader } from '@modelcontextprotocol/server';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import type { AppConfig } from '../../config.js';
+import { parseExactOrigin, type AppConfig } from '../../config.js';
 import {
   ForbiddenError,
+  MethodNotAllowedError,
   ServiceUnavailableError,
   UnauthorizedError,
 } from '../../lib/errors.js';
-import { parseExactOrigin } from '../auth/middleware.js';
 import type { AuthService } from '../auth/service.js';
 import type { FxService } from '../fx/service.js';
 import type { ItemsService } from '../items/service.js';
@@ -33,13 +33,9 @@ function isAllowedHost(hostHeader: string | undefined, allowedHostname: string):
 }
 
 function sendMethodNotAllowed(_request: FastifyRequest, reply: FastifyReply) {
+  const error = new MethodNotAllowedError('Method not allowed. Use POST /mcp.');
   reply.header('Allow', 'POST');
-  return reply.status(405).send({
-    error: {
-      code: 'METHOD_NOT_ALLOWED',
-      message: 'Method not allowed. Use POST /mcp.',
-    },
-  });
+  return reply.status(error.statusCode).send(error.toResponseBody());
 }
 
 // Stateless Streamable HTTP /mcp delivery adapter governed by ADRs 0004, 0005, and 0006.

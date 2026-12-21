@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { isValidPasswordHash } from './lib/password.js';
+import { SHA256_HEX_PATTERN } from './lib/tokens.js';
 
 export type NodeEnv = 'development' | 'production' | 'test';
 
@@ -17,7 +18,6 @@ export interface AppConfig {
 }
 
 const VALID_NODE_ENVS = new Set<NodeEnv>(['development', 'production', 'test']);
-const SHA256_HEX_PATTERN = /^[0-9a-fA-F]{64}$/;
 const INTEGER_PATTERN = /^\d+$/;
 const DEFAULT_FX_REFRESH_INTERVAL_MS = 43_200_000;
 
@@ -60,22 +60,30 @@ function parseBoolean(raw: string, key: string): boolean {
   throw new Error(`Invalid ${key} "${raw}": expected true, false, 1, or 0`);
 }
 
-function parseAppOrigin(raw: string): string {
+export function parseExactOrigin(raw: string): string | null {
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    throw new Error(`Invalid APP_ORIGIN "${raw}": must be a valid http:// or https:// URL`);
+    return null;
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error(`Invalid APP_ORIGIN "${raw}": protocol must be http: or https:`);
+    return null;
   }
   if (url.pathname !== '/' || url.search !== '' || url.hash !== '') {
-    throw new Error(
-      `Invalid APP_ORIGIN "${raw}": must not include a path, query string, or fragment`,
-    );
+    return null;
   }
   return url.origin;
+}
+
+function parseAppOrigin(raw: string): string {
+  const origin = parseExactOrigin(raw);
+  if (origin === null) {
+    throw new Error(
+      `Invalid APP_ORIGIN "${raw}": must be a valid http:// or https:// origin without a path, query string, or fragment`,
+    );
+  }
+  return origin;
 }
 
 // Loads and validates runtime environment variables defined in ADR 0002.

@@ -60,7 +60,11 @@ describe('password hashing', () => {
     await assert.rejects(() => hashPassword(''), /Password must not be empty/);
     assert.equal(isValidPasswordHash('not-a-hash'), false);
     assert.equal(isValidPasswordHash(`scrypt$${'aa'.repeat(8)}$${'bb'.repeat(64)}`), false);
+    assert.equal(isValidPasswordHash(`scrypt$${'aa'.repeat(15)}$${'bb'.repeat(64)}`), false);
+    assert.equal(isValidPasswordHash(`scrypt$${'aa'.repeat(17)}$${'bb'.repeat(64)}`), false);
+    assert.equal(isValidPasswordHash(`scrypt$${'aa'.repeat(32)}$${'bb'.repeat(64)}`), false);
     assert.equal(isValidPasswordHash(`scrypt$${'aa'.repeat(16)}$${'bb'.repeat(32)}`), false);
+    assert.equal(await verifyPassword('pw', `scrypt$${'aa'.repeat(32)}$${'bb'.repeat(64)}`), false);
     assert.equal(await verifyPassword('pw', 'scrypt$bad$hash'), false);
   });
 });

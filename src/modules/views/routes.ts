@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { VISITOR_SESSION_COOKIE_NAME } from '../reservations/service.js';
 import {
   createViewBodySchema,
   deleteViewResponseSchema,
@@ -15,9 +16,6 @@ import {
   type ViewCurrencyQuery,
 } from './schemas.js';
 import type { ViewsService } from './service.js';
-
-// Cookie name governed by ADR 0004 (shared with reservations module in Slice 6).
-const VISITOR_SESSION_COOKIE_NAME = 'visitor_session';
 
 declare module 'fastify' {
   interface FastifyInstance {

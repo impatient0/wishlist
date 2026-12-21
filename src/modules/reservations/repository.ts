@@ -60,6 +60,13 @@ export class ReservationsRepository {
     return row?.visitor_session_id ?? null;
   }
 
+  isItemReserved(itemId: string): boolean {
+    const row = this.db
+      .prepare(`SELECT 1 AS reserved FROM reservations WHERE item_id = ?`)
+      .get(itemId) as { reserved: number } | undefined;
+    return row !== undefined;
+  }
+
   findReservationsByItemIds(itemIds: readonly string[]): Map<string, string> {
     const ownersByItemId = new Map<string, string>();
     if (itemIds.length === 0) {
