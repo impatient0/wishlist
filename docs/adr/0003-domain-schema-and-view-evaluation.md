@@ -121,6 +121,35 @@ Application and repository invariants guarantee `(image_width IS NULL) = (image_
 On local image upload (`POST /api/admin/items/:id/image`), `src/modules/items/images.ts` parses pixel width and height directly from the validated JPEG (SOF0–SOF3/SOF5–SOF7/SOF9–SOF11/SOF13–SOF15 markers, respecting EXIF Orientation tags 5–8 if present or raw frame dimensions), PNG (IHDR), GIF (logical screen descriptor), or WebP (VP8/VP8L/VP8X) header bytes using pure Node `Buffer` reads with zero external image dependencies.
 On server startup after migrations run, a lightweight idempotent backfill inspects any existing `image_kind = 'upload'` rows where `image_width IS NULL`, reads their local file headers from `<DATA_DIR>/uploads/`, and populates `image_width` and `image_height` (leaving unreadable or missing files `NULL` without blocking startup).
 
+### Schema Amendment: Uploaded Image Framing & Uniform Background (`003_item_image_analysis.sql`)
+
+To let the public broadsheet packer distinguish expendable uniform margins (common on marketplace product cutouts) from foreground subjects and frame photos without clipping ([DESIGN.md](../DESIGN.md#4-grid-rules-and-layout)), a follow-up migration adds nullable framing columns and an idempotency timestamp to `items`:
+
+```sql
+ALTER TABLE items ADD COLUMN image_bg_color TEXT
+  CHECK (image_bg_color IS NULL OR (length(image_bg_color) = 7 AND substr(image_bg_color, 1, 1) = '#'));
+ALTER TABLE items ADD COLUMN image_content_left REAL
+  CHECK (image_content_left IS NULL OR (image_content_left >= 0 AND image_content_left < 1));
+ALTER TABLE items ADD COLUMN image_content_top REAL
+  CHECK (image_content_top IS NULL OR (image_content_top >= 0 AND image_content_top < 1));
+ALTER TABLE items ADD COLUMN image_content_right REAL
+  CHECK (image_content_right IS NULL OR (image_content_right > 0 AND image_content_right <= 1));
+ALTER TABLE items ADD COLUMN image_content_bottom REAL
+  CHECK (image_content_bottom IS NULL OR (image_content_bottom > 0 AND image_content_bottom <= 1));
+ALTER TABLE items ADD COLUMN image_analyzed_at TEXT;
+```
+
+Application and repository invariants guarantee:
+
+- All four `image_content_*` columns are either all non-null (with `left < right` and `top < bottom`, normalized to `[0, 1]` in EXIF-oriented display space) or all `NULL`.
+- `image_bg_color` is an uppercase `#RRGGBB` hex string when a uniform outer border is detected, or `NULL` for full-bleed photos.
+- All six columns are cleared to `NULL` whenever an item's image is removed or switched to an external URL (`image_kind = 'url'`).
+- On local image upload (`POST /api/admin/items/:id/image`) and via an idempotent startup backfill scanning `image_kind = 'upload' AND image_analyzed_at IS NULL`, the backend decodes the image using `sharp` (prebuilt `linux-x64` binary, configured with `sharp.cache(false)` and `sharp.concurrency(1)` to stay well within the `< 100 MiB RSS` memory budget in [ADR 0002](0002-stack-and-module-architecture.md)), applies `.rotate()` for EXIF orientation, and downscales to at most `128×128` RGB pixels:
+  1. Sample the outer border pixels and compute the median border RGB color;
+     if at least `85%` of border pixels lie within a bounded color distance of that median (absorbing mild JPEG compression noise), record `image_bg_color` and flood-fill inward from the border to compute the tight foreground bounding box (`image_content_left/top/right/bottom`).
+  2. For full-bleed photos (`image_bg_color = NULL`), compute a lightweight gradient/Sobel edge-energy focal region on the downscaled buffer to populate `image_content_*` (or leave `NULL` on near-blank frames) and record `image_analyzed_at` so startup backfill never re-decodes already-analyzed uploads.
+  3. Unreadable or corrupted upload files are logged and skipped without blocking startup.
+
 ### Field Normalization & Validation Invariants
 
 - **Item `name`:**
@@ -196,7 +225,12 @@ On server startup after migrations run, a lightweight idempotent backfill inspec
   Rejected for MVP because Russian and global e-commerce sites aggressively block headless scraping, making it high maintenance for a single-user tool.
 - **Server-side remote probing of external `imageUrl` dimensions:**
   Rejected to avoid outbound SSRF exposure, third-party hotlink blocking, and write-path latency;
-  external URLs store `image_width = NULL, image_height = NULL` and fall back to deterministic content heuristics on the client.
+  external URLs store `image_width = NULL, image_height = NULL` (and null framing metadata) and fall back to deterministic square-slot placement on the client.
+- **YOLO / ONNX object detection (`yolov8n` / `yolo11n`) for subject bounding boxes:**
+  Rejected because ONNX Runtime violates the `< 100 MiB RSS` / 0-swap VPS memory budget ([ADR 0002](0002-stack-and-module-architecture.md)) and COCO's 80 fixed classes miss the majority of niche wishlist items (switch testers, wax beads, incense boxes, paint markers, drip coffee boxes);
+  deterministic border-flood uniform-background trim plus gradient-energy focal detection via `sharp` is class-agnostic, ~3 ms per upload, and fits the VPS footprint.
+- **Pure-JS/WASM multi-format image decoders instead of `sharp`:**
+  Rejected due to extra WebP/JPEG/EXIF glue complexity when `sharp` ships prebuilt `linux-x64` binaries for GHCR builds and runs cleanly under `cache(false)` and `concurrency(1)`.
 
 ## Consequences
 

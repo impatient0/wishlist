@@ -105,15 +105,23 @@ Rules:
     cards support `1×`, `1.5×`, and `2×` spans in both axes — `1×1` (`2×2`), `1.5×1` (`3×2`), `2×1` (`4×2`), `1×1.5` (`2×3`), and `1×2` (`2×4`), allowing `1.5×1.5` (`3×3`) or `2×1.5` (`4×3`) only as tail-squaring adjustments.
     A deterministic pure-TypeScript skyline packer computes explicit `grid-column` / `grid-row` placements synchronously on render while enforcing the **no-width-1-valley invariant** (zero internal holes) and a bounded tail search targeting a **best-effort razor-straight bottom edge** for `N >= cols`.
     When `N < cols` (tiny filtered rubrics), fall back to natural left-aligned placement without stretching items across the full sheet.
-  - **Preferred aspect & content mapping (zero layout shift):**
-    derived synchronously from persisted `image.width` / `image.height` ([ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0006](adr/0006-api-contract.md)):
-    `w/h >= 1.70` prefers `2×1`;
-    `1.35 <= w/h < 1.70` prefers `1.5×1`;
-    `w/h <= 0.68` prefers `1×2` (`1×1.5` on mobile);
-    `0.68 < w/h <= 0.85` prefers `1×1.5`;
-    `0.85 < w/h < 1.35` prefers `1×1`.
-    When `image` is null, prefer `1×1` (typographic display ad).
-    When `image` is an external URL (or unmeasured) with null dimensions, prefer `1.5×1` on desktop when `description.trim().length >= 90`, and `1×1` otherwise.
+  - **Photo-slot-aware aspect packing (zero layout shift):**
+    derived synchronously from persisted `image.width` / `image.height` (and Layer 2 `image.contentBox` / `image.bgColor` once available; [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md), [ADR 0006](adr/0006-api-contract.md)).
+    Rather than mapping raw image aspect ratios onto outer card spans, the packer evaluates each candidate `(w, h)` placement (and layout mode on desktop `1.5×1`) against the **actual rendered `.ad-plate` aspect ratio** for the active column count `cols`, ribbon presence, and description presence:
+    - **`1×1` (`2×2`):**
+      vertical stack whose leftover `.ad-plate` is landscape (`~1.5–2.0`).
+    - **`1.5×1` (`3×2`, dual-mode on desktop):**
+      - **Horizontal split** (`44%` left plate, `~0.60–0.74` portrait slot) for portrait/tall-subject photos.
+      - **Top-plate stacked** (full-width top plate above compact title, 2-line description, and price, `~2.0–2.4` wide landscape slot) for wide/landscape-subject photos.
+    - **`2×1` (`4×2`):**
+      horizontal split (`47%` left plate, `~0.88–1.05` square-ish slot).
+    - **`1×1.5` (`2×3`):**
+      vertical stack (`~0.90–1.10` square-ish slot on desktop, `~0.76` portrait on mobile).
+    - **`1×2` (`2×4`):**
+      vertical stack (`~0.61–0.73` portrait slot).
+      The packer scores moves directly by photo-crop distortion (using `contentBox` safe-trim bounds `[minSafeAR, maxSafeAR]` when present), prioritizes avoiding severe cropping over strict creation-order preservation via lookahead (`6–8`), and applies a soft anti-banding penalty against 3+ identical `(w, h)` spans on the same horizontal baseline so rows interlock organically.
+      When `image` is null, prefer `1×1` (typographic display ad).
+      When `image` is an external URL (or unmeasured) with null dimensions, prefer square-ish slots (`1×1.5` or `2×1`, `slotAR ≈ 0.9–1.0`) rather than extreme portrait splits so worst-case cropping stays bounded across unknown orientations.
 - **Responsive toolbars & admin layouts:**
   the public toolbar (availability tabs + currency strip) stacks cleanly below `780px`;
   admin ledger rows stack below `860px`, and the view builder stacks above its live preview below `900px`.
@@ -165,8 +173,13 @@ Programmatic vintage variety is derived deterministically from `hash(item.id)` (
     alternates deterministically between **catalogue** (rubric → flexing photo plate → left-aligned PT Serif 700 14–15px title clamped to 2 lines) and **vintage poster** (rubric → centred title → flexing photo plate).
     Both show an **inline clamped description snippet** (2 lines of PT Serif 12–13px, shown on both mobile and desktop whenever `item.description` is non-empty) and a bottom price callout (plus subtle shop host `domain ↗` when space allows).
     The photo plate uses `flex: 1 1 0; min-height: 76px; object-fit: cover` inside the fixed half-row track so cards without descriptions give extra room to the photo instead of leaving dead whitespace.
-  - **`1.5×1` & `2×1` wide banner cards (desktop):**
-    horizontal split — flexing photo plate on the left (44–47% width) beside a right column holding the rubric kicker, Playfair Display 700 headline (≥ 20px; or PT Serif 700 17px if a narrow tablet column prevents 20px fit), **3–5 lines of clamped description**, price callout, and shop host.
+  - **`1.5×1` (`3×2`) dual-mode wide cards (desktop):**
+    - **Horizontal split (portrait/tall subjects):**
+      flexing photo plate on the left (`44%` width) beside a right column holding the rubric kicker, Playfair Display 700 headline (≥ 20px on `>= 1024px`; PT Serif 700 17px on narrower tablet columns), **3–4 lines of clamped description**, price callout, and shop host.
+    - **Top-plate stacked (wide/landscape subjects):**
+      rubric header, full-width flexing landscape photo plate on top, Playfair Display 700 headline (≥ 20px on `>= 1024px`; PT Serif 700 17px on tablet) clamped to 1–2 lines, **2 lines of clamped description**, and bottom price callout + shop host row.
+  - **`2×1` (`4×2`) wide split banner cards (desktop):**
+    horizontal split — flexing square-ish photo plate on the left (`47%` width) beside a right column holding the rubric kicker, Playfair Display 700 headline (≥ 20px), **4–5 lines of clamped description**, price callout, and shop host.
   - **`1×1.5` & `1×2` tall column cards:**
     rubric kicker + centred headline at top (PT Serif 700 16–17px on mobile / `1×1.5`, Playfair Display 700 20px on desktop `1×2`), flexing portrait photo plate, **3–4 lines of clamped description**, and centred price callout.
   - **Photo-less items (`image === null`):**
@@ -196,6 +209,11 @@ Programmatic vintage variety is derived deterministically from `hash(item.id)` (
 - Photos of items `reserved_by_other` stay greyscale on every device, as a secondary "unavailable" signal next to the stamp.
 - Admin thumbnails are always in colour (the owner needs to identify items).
 - Missing or failed images fall back to the hatched placeholder plate, never to a broken-image icon (items with `image === null` on `/v/:slug` render typographic display ads per [Item Entry](#52-item-entry-public-vintage-broadsheet-ad-card)).
+- **Focal framing & uniform-background matte fallback (Layer 2, [ADR 0003](adr/0003-domain-schema-and-view-evaluation.md)):**
+  - When `image.contentBox` is persisted, centre `object-position` on the foreground box so off-centre subjects never clip before empty margin does.
+  - For full-bleed photos (`image.bgColor === null`), always render `object-fit: cover`.
+  - For uniform-background product packshots (`image.bgColor !== null`), render `object-fit: cover` while the assigned slot only trims expendable background margin, and switch to `object-fit: contain` over an inner media backdrop painted with `image.bgColor` whenever `cover` would clip the foreground `contentBox`.
+    Apply the desktop hover greyscale/contrast filter to that inner media wrapper (keeping `.plate-stamp-wrap` outside it) so the matte colour tracks the filtered photograph seamlessly without greyscaling vermilion stamps.
 
 ### 5.5 Buttons
 
@@ -382,4 +400,7 @@ These checks keep autonomous slices from drifting back to generic SaaS defaults:
   mobile restricts modular card sizing strictly to `1×` and `1.5×` vertical heights.
 - **Client-side `img.onLoad` grid span resizing:**
   Rejected because lazy-loaded images would reshuffle the grid (CLS) while scrolling;
-  uploaded image dimensions are persisted server-side ([ADR 0003](adr/0003-domain-schema-and-view-evaluation.md)) with deterministic content fallbacks for external URLs.
+  uploaded image dimensions and framing metadata are persisted server-side ([ADR 0003](adr/0003-domain-schema-and-view-evaluation.md)) with deterministic square-slot fallbacks for external URLs.
+- **Horizontal-split-only `1.5×1` (`3×2`) cards for landscape photos:**
+  Rejected because a `44%`-width left media split produces a `~0.60–0.74` portrait `.ad-plate`, severely cropping wide product shots;
+  `1.5×1` is dual-mode (horizontal split for portrait subjects, top-plate stacked for wide landscape subjects) and the packer scores actual `.ad-plate` aspect ratios directly.

@@ -23,10 +23,25 @@ This ADR locks the exact HTTP endpoints, DTO shapes, status codes, and headers s
 
 // ItemImage (nullable)
 // width and height are nullable positive integers persisted on local uploads (ADR 0003);
-// external URLs and unmeasured legacy uploads carry null for both.
-{ "kind": "upload", "url": "/uploads/550e8400-e29b-41d4-a716-446655440000.webp", "width": 1200, "height": 800 }
+// bgColor and contentBox are nullable framing metadata added in Layer 2 (003_item_image_analysis.sql, ADR 0003).
+// External URLs and unmeasured/unanalyzed legacy uploads carry null for these fields.
+{
+  "kind": "upload",
+  "url": "/uploads/550e8400-e29b-41d4-a716-446655440000.webp",
+  "width": 1200,
+  "height": 800,
+  "bgColor": "#FFFFFF",
+  "contentBox": { "left": 0.12, "top": 0.05, "right": 0.88, "bottom": 0.95 }
+}
 // or
-{ "kind": "url", "url": "https://example.com/item.jpg", "width": null, "height": null }
+{
+  "kind": "url",
+  "url": "https://example.com/item.jpg",
+  "width": null,
+  "height": null,
+  "bgColor": null,
+  "contentBox": null
+}
 
 // AdminItem (NEVER includes reservation status — ADR 0004)
 {
