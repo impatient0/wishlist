@@ -308,3 +308,10 @@ These checks keep autonomous slices from drifting back to generic SaaS defaults:
 - **Raster stamp textures from the web:**
   Rejected for licensing uncertainty in a public repository and asset weight;
   procedural SVG masks are used instead.
+- **Inline-flow, blocking-modal, or bottom-pinned first-reservation recovery slip:**
+  Inline placement shifts the item grid downward (and can appear off-screen when scrolled);
+  blocking modal overlays force an unnecessary dismissal on a passive reminder;
+  bottom-pinned sheets collide with the bottom-centre teleprinter toast on mobile — a non-blocking top-pinned slip is used instead.
+- **Global scissors close icon across all modals:**
+  Rejected because scissors can read as "cut" on admin forms and delete-guard modals that lack a perforation;
+  the scissors-cross dismiss icon stays exclusive to the perforated recovery slip while general modals keep `✕`.
