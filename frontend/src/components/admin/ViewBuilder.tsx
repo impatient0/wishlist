@@ -134,9 +134,9 @@ export function ViewBuilder({
           return;
         }
         if (err instanceof ApiError && err.status === 503) {
-          setPreviewError(`☞ ${dict.fxUnavailable}`);
+          setPreviewError(dict.fxUnavailable);
         } else {
-          setPreviewError(`☞ ${dict.actionFailed}`);
+          setPreviewError(dict.actionFailed);
         }
       }
     })();
@@ -213,9 +213,7 @@ export function ViewBuilder({
         onUnauthorized();
         return;
       }
-      setSubmitError(
-        err instanceof ApiError ? `☞ ${err.message}` : `☞ ${dict.actionFailed}`,
-      );
+      setSubmitError(err instanceof ApiError ? err.message : dict.actionFailed);
     } finally {
       setSubmitting(false);
     }
@@ -282,7 +280,7 @@ export function ViewBuilder({
             />
             {nameError ? (
               <p className="t-verm text-[13px] mt-1" role="alert">
-                {nameError}
+                ☞ {nameError}
               </p>
             ) : null}
           </div>
@@ -304,7 +302,7 @@ export function ViewBuilder({
             />
             {descError ? (
               <p className="t-verm text-[13px] mt-1" role="alert">
-                {descError}
+                ☞ {descError}
               </p>
             ) : null}
           </div>
@@ -369,7 +367,7 @@ export function ViewBuilder({
                   </div>
                   {currencyError ? (
                     <p className="t-verm text-[13px] mt-1" role="alert">
-                      {currencyError}
+                      ☞ {currencyError}
                     </p>
                   ) : null}
                 </div>
@@ -394,7 +392,7 @@ export function ViewBuilder({
                   />
                   {minPriceError ? (
                     <p className="t-verm text-[13px] mt-1" role="alert">
-                      {minPriceError}
+                      ☞ {minPriceError}
                     </p>
                   ) : null}
                 </div>
@@ -419,7 +417,7 @@ export function ViewBuilder({
                   />
                   {maxPriceError ? (
                     <p className="t-verm text-[13px] mt-1" role="alert">
-                      {maxPriceError}
+                      ☞ {maxPriceError}
                     </p>
                   ) : null}
                 </div>
@@ -467,7 +465,7 @@ export function ViewBuilder({
                 ) : null}
                 {tagsError ? (
                   <p className="t-verm text-[13px] mt-1" role="alert">
-                    {tagsError}
+                    ☞ {tagsError}
                   </p>
                 ) : null}
               </div>
@@ -555,7 +553,7 @@ export function ViewBuilder({
 
           {submitError ? (
             <p className="t-verm text-[14px]" role="alert">
-              {submitError}
+              ☞ {submitError}
             </p>
           ) : null}
 
@@ -602,13 +600,13 @@ export function ViewBuilder({
 
           {previewMode === 'draft' && draftPreview.missingFxCurrencies.length > 0 ? (
             <p className="t-verm text-[13px] mb-2" role="alert">
-              {dict.adminViewPreviewMissingFx(draftPreview.missingFxCurrencies.join(', '))}
+              ☞ {dict.adminViewPreviewMissingFx(draftPreview.missingFxCurrencies.join(', '))}
             </p>
           ) : null}
 
           {previewMode === 'error' ? (
             <div className="py-4 space-y-3" role="alert">
-              <p className="t-verm text-[13px]">{previewError}</p>
+              <p className="t-verm text-[13px]">☞ {previewError}</p>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"

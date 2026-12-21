@@ -130,7 +130,7 @@ export function ItemsLedger({
           className="ledger-shell py-10 px-6 pl-[72px] flex flex-wrap items-center justify-between gap-3"
           role="alert"
         >
-          <p className="t-verm text-[14px]">{error}</p>
+          <p className="t-verm text-[14px]">☞ {error}</p>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>
             {dict.retry}
           </button>

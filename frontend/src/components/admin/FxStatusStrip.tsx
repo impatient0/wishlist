@@ -42,7 +42,7 @@ export function FxStatusStrip({
         </div>
         {error ? (
           <p className="t-verm text-[13px] mt-1" role="alert">
-            {error}
+            ☞ {error}
           </p>
         ) : null}
       </div>

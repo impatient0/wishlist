@@ -21,6 +21,7 @@ import {
 } from '../../lib/adminState';
 import { getDictionary, type Dictionary } from '../../lib/i18n';
 import type { Locale } from '../../lib/prefs';
+import { ModalDialog } from '../ModalDialog';
 
 interface ItemFormModalProps {
   initialItem: AdminItemDto | null;
@@ -113,16 +114,6 @@ export function ItemFormModal({
     },
     [dict.adminImageTooLarge, dict.adminImageUnsupported],
   );
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !submitting) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, submitting]);
 
   // Clipboard image paste support while Upload / Paste tab is active.
   useEffect(() => {
@@ -225,9 +216,7 @@ export function ItemFormModal({
         onUnauthorized();
         return;
       }
-      setSubmitError(
-        err instanceof ApiError ? `☞ ${err.message}` : `☞ ${dict.actionFailed}`,
-      );
+      setSubmitError(err instanceof ApiError ? err.message : dict.actionFailed);
       return;
     }
 
@@ -285,37 +274,16 @@ export function ItemFormModal({
   const urlError = mapFieldError(errors.imageUrl, dict);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !submitting) {
-          onClose();
-        }
-      }}
+    <ModalDialog
+      titleId="item-modal-title"
+      title={activeItem === null ? dict.adminNewItem.replace(/^\+\s*/, '') : dict.adminEditItem}
+      maxWidthClass="max-w-[520px]"
+      ruleMarginClass="mb-5"
+      closeLabel={dict.close}
+      dismissDisabled={submitting}
+      onClose={onClose}
     >
-      <div
-        className="modal w-full max-w-[520px] p-6 max-h-[90vh] overflow-y-auto"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="item-modal-title"
-      >
-        <div className="flex justify-between items-start gap-2">
-          <h2 id="item-modal-title" className="t-display text-[24px]">
-            {activeItem === null ? dict.adminNewItem.replace(/^\+\s*/, '') : dict.adminEditItem}
-          </h2>
-          <button
-            type="button"
-            className="modal-close"
-            disabled={submitting}
-            onClick={onClose}
-            aria-label={dict.close}
-          >
-            ✕
-          </button>
-        </div>
-        <div className="oxford mt-3 mb-5" />
-
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div>
             <label htmlFor="item-name" className="t-label block mb-1.5">
               {dict.adminItemNameLabel}
@@ -335,7 +303,7 @@ export function ItemFormModal({
             />
             {nameError ? (
               <p className="t-verm text-[13px] mt-1" role="alert">
-                {nameError}
+                ☞ {nameError}
               </p>
             ) : null}
           </div>
@@ -357,7 +325,7 @@ export function ItemFormModal({
             />
             {descError ? (
               <p className="t-verm text-[13px] mt-1" role="alert">
-                {descError}
+                ☞ {descError}
               </p>
             ) : null}
           </div>
@@ -381,7 +349,7 @@ export function ItemFormModal({
             />
             {linkError ? (
               <p className="t-verm text-[13px] mt-1" role="alert">
-                {linkError}
+                ☞ {linkError}
               </p>
             ) : null}
           </div>
@@ -407,7 +375,7 @@ export function ItemFormModal({
               />
               {priceError ? (
                 <p className="t-verm text-[13px] mt-1" role="alert">
-                  {priceError}
+                  ☞ {priceError}
                 </p>
               ) : null}
             </div>
@@ -440,7 +408,7 @@ export function ItemFormModal({
               </div>
               {currencyError ? (
                 <p className="t-verm text-[13px] mt-1" role="alert">
-                  {currencyError}
+                  ☞ {currencyError}
                 </p>
               ) : null}
             </div>
@@ -470,7 +438,7 @@ export function ItemFormModal({
             ) : null}
             {tagsError ? (
               <p className="t-verm text-[13px] mt-1" role="alert">
-                {tagsError}
+                ☞ {tagsError}
               </p>
             ) : null}
           </div>
@@ -584,7 +552,7 @@ export function ItemFormModal({
                 />
                 {urlError ? (
                   <p className="t-verm text-[13px]" role="alert">
-                    {urlError}
+                    ☞ {urlError}
                   </p>
                 ) : null}
                 {trimmedImageUrl.length > 0 && urlPreviewBroken !== trimmedImageUrl ? (
@@ -621,14 +589,14 @@ export function ItemFormModal({
 
             {imageError ? (
               <p className="t-verm text-[13px] mt-2" role="alert">
-                {imageError}
+                ☞ {imageError}
               </p>
             ) : null}
           </div>
 
           {submitError ? (
             <p className="t-verm text-[14px]" role="alert">
-              {submitError}
+              ☞ {submitError}
             </p>
           ) : null}
 
@@ -645,8 +613,7 @@ export function ItemFormModal({
               {dict.adminCancel}
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </ModalDialog>
   );
 }
