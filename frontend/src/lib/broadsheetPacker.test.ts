@@ -18,7 +18,14 @@ function makeItem(overrides: Partial<PublicItemDto> & { id: string }): PublicIte
     price: { amount: 2500, currency: 'RUB' },
     convertedPrice: null,
     tags: ['gifts'],
-    image: { kind: 'upload', url: `/uploads/${overrides.id}.png`, width: 800, height: 800 },
+    image: {
+      kind: 'upload',
+      url: `/uploads/${overrides.id}.png`,
+      width: 800,
+      height: 800,
+      bgColor: null,
+      contentBox: null,
+    },
     reservationStatus: 'available',
     ...overrides,
   };
@@ -91,27 +98,27 @@ describe('broadsheet breakpoints and aspect classification (DESIGN.md §4)', () 
   it('classifies aspect ratios from persisted dimensions and content fallbacks deterministically', () => {
     expect(
       classifyItemAspect(
-        makeItem({ id: 'w', image: { kind: 'upload', url: '/u/w.png', width: 1700, height: 1000 } }),
+        makeItem({ id: 'w', image: { kind: 'upload', url: '/u/w.png', width: 1700, height: 1000, bgColor: null, contentBox: null } }),
       ),
     ).toBe('wide');
     expect(
       classifyItemAspect(
-        makeItem({ id: 'w15', image: { kind: 'upload', url: '/u/w15.png', width: 1500, height: 1000 } }),
+        makeItem({ id: 'w15', image: { kind: 'upload', url: '/u/w15.png', width: 1500, height: 1000, bgColor: null, contentBox: null } }),
       ),
     ).toBe('wide15');
     expect(
       classifyItemAspect(
-        makeItem({ id: 'sq', image: { kind: 'upload', url: '/u/sq.png', width: 1000, height: 1000 } }),
+        makeItem({ id: 'sq', image: { kind: 'upload', url: '/u/sq.png', width: 1000, height: 1000, bgColor: null, contentBox: null } }),
       ),
     ).toBe('standard');
     expect(
       classifyItemAspect(
-        makeItem({ id: 't15', image: { kind: 'upload', url: '/u/t15.png', width: 750, height: 1000 } }),
+        makeItem({ id: 't15', image: { kind: 'upload', url: '/u/t15.png', width: 750, height: 1000, bgColor: null, contentBox: null } }),
       ),
     ).toBe('tall15');
     expect(
       classifyItemAspect(
-        makeItem({ id: 't', image: { kind: 'upload', url: '/u/t.png', width: 650, height: 1000 } }),
+        makeItem({ id: 't', image: { kind: 'upload', url: '/u/t.png', width: 650, height: 1000, bgColor: null, contentBox: null } }),
       ),
     ).toBe('tall');
     expect(classifyItemAspect(makeItem({ id: 'no-photo', image: null, description: 'a'.repeat(120) }))).toBe(
@@ -121,7 +128,7 @@ describe('broadsheet breakpoints and aspect classification (DESIGN.md §4)', () 
       classifyItemAspect(
         makeItem({
           id: 'ext-short',
-          image: { kind: 'url', url: 'https://example.com/a.jpg', width: null, height: null },
+          image: { kind: 'url', url: 'https://example.com/a.jpg', width: null, height: null, bgColor: null, contentBox: null },
           description: 'Short note',
         }),
       ),
@@ -130,7 +137,7 @@ describe('broadsheet breakpoints and aspect classification (DESIGN.md §4)', () 
       classifyItemAspect(
         makeItem({
           id: 'ext-long',
-          image: { kind: 'url', url: 'https://example.com/b.jpg', width: null, height: null },
+          image: { kind: 'url', url: 'https://example.com/b.jpg', width: null, height: null, bgColor: null, contentBox: null },
           description: 'A'.repeat(90),
         }),
       ),
@@ -172,7 +179,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
             id: `mix-${cols}-${n}-${i}`,
             image: spec.noPhoto
               ? null
-              : { kind: 'upload', url: `/uploads/${i}.png`, width: spec.width, height: spec.height },
+              : { kind: 'upload', url: `/uploads/${i}.png`, width: spec.width, height: spec.height, bgColor: null, contentBox: null },
           });
         });
 
@@ -214,7 +221,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
         build: (i) =>
           makeItem({
             id: `wide-${i}`,
-            image: { kind: 'upload', url: `/uploads/w-${i}.png`, width: 1920, height: 960 },
+            image: { kind: 'upload', url: `/uploads/w-${i}.png`, width: 1920, height: 960, bgColor: null, contentBox: null },
           }),
       },
       {
@@ -222,7 +229,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
         build: (i) =>
           makeItem({
             id: `tall-${i}`,
-            image: { kind: 'upload', url: `/uploads/t-${i}.png`, width: 600, height: 1000 },
+            image: { kind: 'upload', url: `/uploads/t-${i}.png`, width: 600, height: 1000, bgColor: null, contentBox: null },
           }),
       },
       {
@@ -234,7 +241,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
         build: (i) =>
           makeItem({
             id: `ext-${i}`,
-            image: { kind: 'url', url: `https://example.com/e-${i}.jpg`, width: null, height: null },
+            image: { kind: 'url', url: `https://example.com/e-${i}.jpg`, width: null, height: null, bgColor: null, contentBox: null },
             description: 'External unmeasured gift photo.',
           }),
       },
@@ -320,22 +327,22 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
     const wide = makeItem({
       id: 'wide-1',
       description: desc,
-      image: { kind: 'upload', url: '/u/w1.png', width: 1920, height: 960 },
+      image: { kind: 'upload', url: '/u/w1.png', width: 1920, height: 960, bgColor: null, contentBox: null },
     });
     const tall = makeItem({
       id: 'tall-1',
       description: desc,
-      image: { kind: 'upload', url: '/u/t1.png', width: 600, height: 1000 },
+      image: { kind: 'upload', url: '/u/t1.png', width: 600, height: 1000, bgColor: null, contentBox: null },
     });
     const square = makeItem({
       id: 'sq-1',
       description: desc,
-      image: { kind: 'upload', url: '/u/s1.png', width: 1000, height: 1000 },
+      image: { kind: 'upload', url: '/u/s1.png', width: 1000, height: 1000, bgColor: null, contentBox: null },
     });
     const external = makeItem({
       id: 'ext-1',
       description: desc,
-      image: { kind: 'url', url: 'https://example.com/item.jpg', width: null, height: null },
+      image: { kind: 'url', url: 'https://example.com/item.jpg', width: null, height: null, bgColor: null, contentBox: null },
     });
     const noPhoto = makeItem({
       id: 'np-1',
@@ -382,16 +389,16 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
   it('swaps portrait and wide items in a mixed 10-item 6-column catalog instead of putting wide items into split 3x2 slots', () => {
     const desc = 'Concise gift note for mixed 6-column broadsheet packing.';
     const items: PublicItemDto[] = [
-      makeItem({ id: 'w-a', description: desc, image: { kind: 'upload', url: '/u/wa.png', width: 1920, height: 960 } }),
-      makeItem({ id: 'w-b', description: desc, image: { kind: 'upload', url: '/u/wb.png', width: 1800, height: 900 } }),
-      makeItem({ id: 'w-c', description: desc, image: { kind: 'upload', url: '/u/wc.png', width: 2000, height: 1000 } }),
-      makeItem({ id: 'ext-a', description: desc, image: { kind: 'url', url: 'https://example.com/a.jpg', width: null, height: null } }),
-      makeItem({ id: 't-a', description: desc, image: { kind: 'upload', url: '/u/ta.png', width: 600, height: 1000 } }),
-      makeItem({ id: 't-b', description: desc, image: { kind: 'upload', url: '/u/tb.png', width: 620, height: 1000 } }),
-      makeItem({ id: 'sq-a', description: desc, image: { kind: 'upload', url: '/u/sa.png', width: 1000, height: 1000 } }),
-      makeItem({ id: 'sq-b', description: desc, image: { kind: 'upload', url: '/u/sb.png', width: 950, height: 950 } }),
+      makeItem({ id: 'w-a', description: desc, image: { kind: 'upload', url: '/u/wa.png', width: 1920, height: 960, bgColor: null, contentBox: null } }),
+      makeItem({ id: 'w-b', description: desc, image: { kind: 'upload', url: '/u/wb.png', width: 1800, height: 900, bgColor: null, contentBox: null } }),
+      makeItem({ id: 'w-c', description: desc, image: { kind: 'upload', url: '/u/wc.png', width: 2000, height: 1000, bgColor: null, contentBox: null } }),
+      makeItem({ id: 'ext-a', description: desc, image: { kind: 'url', url: 'https://example.com/a.jpg', width: null, height: null, bgColor: null, contentBox: null } }),
+      makeItem({ id: 't-a', description: desc, image: { kind: 'upload', url: '/u/ta.png', width: 600, height: 1000, bgColor: null, contentBox: null } }),
+      makeItem({ id: 't-b', description: desc, image: { kind: 'upload', url: '/u/tb.png', width: 620, height: 1000, bgColor: null, contentBox: null } }),
+      makeItem({ id: 'sq-a', description: desc, image: { kind: 'upload', url: '/u/sa.png', width: 1000, height: 1000, bgColor: null, contentBox: null } }),
+      makeItem({ id: 'sq-b', description: desc, image: { kind: 'upload', url: '/u/sb.png', width: 950, height: 950, bgColor: null, contentBox: null } }),
       makeItem({ id: 'np-a', image: null, description: 'Typographic gift voucher.' }),
-      makeItem({ id: 't-c', description: desc, image: { kind: 'upload', url: '/u/tc.png', width: 580, height: 1000 } }),
+      makeItem({ id: 't-c', description: desc, image: { kind: 'upload', url: '/u/tc.png', width: 580, height: 1000, bgColor: null, contentBox: null } }),
     ];
 
     const res = packBroadsheet(items, 6, true);
@@ -435,7 +442,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
       makeItem({
         id: `band-sq-${i}`,
         description: 'Detailed product description kept concise for editorial balance.',
-        image: { kind: 'upload', url: `/u/bs-${i}.png`, width: 1000, height: 1000 },
+        image: { kind: 'upload', url: `/u/bs-${i}.png`, width: 1000, height: 1000, bgColor: null, contentBox: null },
       }),
     );
 
@@ -466,7 +473,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
       makeItem({
         id: `band-nod-${i}`,
         description: '',
-        image: { kind: 'upload', url: `/u/bn-${i}.png`, width: 1000, height: 1000 },
+        image: { kind: 'upload', url: `/u/bn-${i}.png`, width: 1000, height: 1000, bgColor: null, contentBox: null },
       }),
     );
     const naturalRes = packBroadsheet(noDesc, 6, false);

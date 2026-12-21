@@ -305,7 +305,14 @@ describe('layout demo seed script', () => {
             assert.equal(uploadRes.headers['content-type'], 'image/png');
             assert.deepEqual(uploadRes.rawPayload, pngBytes);
 
+            const rowMeta = db
+              .prepare('SELECT image_analyzed_at FROM items WHERE id = ?')
+              .get(meta.id) as { image_analyzed_at: string | null };
+            assert.ok(rowMeta.image_analyzed_at !== null, `Expected image_analyzed_at on ${meta.category}`);
+
             if (meta.fullBleed) {
+              assert.equal(dto.image.bgColor, null, `Expected null bgColor on full-bleed ${meta.category}`);
+              assert.ok(dto.image.contentBox !== null, `Expected focal contentBox on full-bleed ${meta.category}`);
               for (const edge of ['top', 'bottom', 'left', 'right'] as const) {
                 assert.ok(
                   countEdgeColors(decoded.pixels, decoded.width, decoded.height, edge) > 1,
@@ -314,6 +321,20 @@ describe('layout demo seed script', () => {
               }
             } else {
               assert.ok(meta.backgroundHex !== null && meta.subjectBox !== null);
+              assert.equal(
+                dto.image.bgColor,
+                meta.backgroundHex.toUpperCase(),
+                `Expected exact bgColor on ${meta.category}`,
+              );
+              assert.ok(dto.image.contentBox !== null, `Expected contentBox on ${meta.category}`);
+              const expectedLeft = meta.subjectBox.x / decoded.width;
+              const expectedTop = meta.subjectBox.y / decoded.height;
+              const expectedRight = (meta.subjectBox.x + meta.subjectBox.w) / decoded.width;
+              const expectedBottom = (meta.subjectBox.y + meta.subjectBox.h) / decoded.height;
+              assert.ok(Math.abs(dto.image.contentBox.left - expectedLeft) <= 0.03);
+              assert.ok(Math.abs(dto.image.contentBox.top - expectedTop) <= 0.03);
+              assert.ok(Math.abs(dto.image.contentBox.right - expectedRight) <= 0.03);
+              assert.ok(Math.abs(dto.image.contentBox.bottom - expectedBottom) <= 0.03);
               const bgRgb = parseHexRgb(meta.backgroundHex);
               const box = meta.subjectBox;
 
@@ -358,12 +379,16 @@ describe('layout demo seed script', () => {
           assert.equal(extShortDto.image?.kind, 'url');
           assert.equal(extShortDto.image?.width, null);
           assert.equal(extShortDto.image?.height, null);
+          assert.equal(extShortDto.image?.bgColor, null);
+          assert.equal(extShortDto.image?.contentBox, null);
           assert.ok(extShortDto.description.length > 0 && extShortDto.description.length < 50);
 
           const extLongDto = publicById.get(byCategory.get('external-url-long-desc')!.id)!;
           assert.equal(extLongDto.image?.kind, 'url');
           assert.equal(extLongDto.image?.width, null);
           assert.equal(extLongDto.image?.height, null);
+          assert.equal(extLongDto.image?.bgColor, null);
+          assert.equal(extLongDto.image?.contentBox, null);
           assert.ok(extLongDto.description.length >= 120);
 
           // Leave an orphaned file in uploads/ to confirm idempotent re-run clears stale uploads too.

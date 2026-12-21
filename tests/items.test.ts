@@ -286,6 +286,8 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
       url: 'https://cdn.example.com/kb.jpg',
       width: null,
       height: null,
+      bgColor: null,
+      contentBox: null,
     });
     assert.equal(priced.archivedAt, null);
     assert.equal(priced.createdAt, '2026-12-20T12:00:00.000Z');
@@ -752,6 +754,8 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
       url: 'https://cdn.example.com/lens.webp',
       width: null,
       height: null,
+      bgColor: null,
+      contentBox: null,
     });
     assert.equal(existsSync(path.join(uploadsDir, exactFilename)), false);
 
@@ -946,6 +950,8 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
 
   it('logs and swallows post-commit non-ENOENT image unlink failures instead of returning 500', async () => {
     const warnings: Array<{ obj: Record<string, unknown>; msg: string }> = [];
+    const unlinkWarnings = () =>
+      warnings.filter((entry) => entry.msg === 'Failed to delete orphaned uploaded image');
     const itemsService = new ItemsService({
       repository: new ItemsRepository(db, () => false),
       clock: clock.now,
@@ -971,9 +977,9 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
 
     const cleared = await itemsService.updateItem(itemA.id, { imageUrl: null });
     assert.equal(cleared.image, null);
-    assert.equal(warnings.length, 1);
-    assert.equal(warnings[0]?.obj['filename'], filenameA);
-    assert.equal((warnings[0]?.obj['err'] as { code?: string }).code, 'EISDIR');
+    assert.equal(unlinkWarnings().length, 1);
+    assert.equal(unlinkWarnings()[0]?.obj['filename'], filenameA);
+    assert.equal((unlinkWarnings()[0]?.obj['err'] as { code?: string }).code, 'EISDIR');
 
     const uploadedA2 = await itemsService.uploadItemImage(itemA.id, PNG_BYTES);
     const filenameA2 = uploadedA2.image!.url.slice('/uploads/'.length);
@@ -981,17 +987,17 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
 
     const replaced = await itemsService.uploadItemImage(itemA.id, JPEG_BYTES);
     assert.notEqual(replaced.image!.url, uploadedA2.image!.url);
-    assert.equal(warnings.length, 2);
-    assert.equal(warnings[1]?.obj['filename'], filenameA2);
-    assert.equal((warnings[1]?.obj['err'] as { code?: string }).code, 'EISDIR');
+    assert.equal(unlinkWarnings().length, 2);
+    assert.equal(unlinkWarnings()[1]?.obj['filename'], filenameA2);
+    assert.equal((unlinkWarnings()[1]?.obj['err'] as { code?: string }).code, 'EISDIR');
 
     const filenameA3 = replaced.image!.url.slice('/uploads/'.length);
     replaceUploadWithDirectory(filenameA3);
     const deletedImage = await itemsService.deleteItemImage(itemA.id);
     assert.equal(deletedImage.image, null);
-    assert.equal(warnings.length, 3);
-    assert.equal(warnings[2]?.obj['filename'], filenameA3);
-    assert.equal((warnings[2]?.obj['err'] as { code?: string }).code, 'EISDIR');
+    assert.equal(unlinkWarnings().length, 3);
+    assert.equal(unlinkWarnings()[2]?.obj['filename'], filenameA3);
+    assert.equal((unlinkWarnings()[2]?.obj['err'] as { code?: string }).code, 'EISDIR');
 
     const uploadedA4 = await itemsService.uploadItemImage(itemA.id, PNG_BYTES);
     const filenameA4 = uploadedA4.image!.url.slice('/uploads/'.length);
@@ -999,9 +1005,9 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
     const deletedService = await itemsService.deleteItem(itemA.id, false);
     assert.deepEqual(deletedService, { deleted: true, id: itemA.id });
     assert.equal(itemsService.listItems({ includeArchived: true }).length, 0);
-    assert.equal(warnings.length, 4);
-    assert.equal(warnings[3]?.obj['filename'], filenameA4);
-    assert.equal((warnings[3]?.obj['err'] as { code?: string }).code, 'EISDIR');
+    assert.equal(unlinkWarnings().length, 4);
+    assert.equal(unlinkWarnings()[3]?.obj['filename'], filenameA4);
+    assert.equal((unlinkWarnings()[3]?.obj['err'] as { code?: string }).code, 'EISDIR');
 
     // HTTP DELETE must return 200 rather than 500 when post-commit unlink fails.
     const itemB = await createItem({ name: 'HTTP Delete Cleanup' });
@@ -1237,12 +1243,33 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
       url: 'https://cdn.example.com/mat.jpg',
       width: null,
       height: null,
+      bgColor: null,
+      contentBox: null,
     });
     const afterUrlRow = db
-      .prepare('SELECT image_width, image_height FROM items WHERE id = ?')
-      .get(id) as { image_width: number | null; image_height: number | null };
+      .prepare(
+        `SELECT image_width, image_height, image_bg_color, image_content_left, image_content_top,
+                image_content_right, image_content_bottom, image_analyzed_at
+         FROM items WHERE id = ?`,
+      )
+      .get(id) as {
+      image_width: number | null;
+      image_height: number | null;
+      image_bg_color: string | null;
+      image_content_left: number | null;
+      image_content_top: number | null;
+      image_content_right: number | null;
+      image_content_bottom: number | null;
+      image_analyzed_at: string | null;
+    };
     assert.equal(afterUrlRow.image_width, null);
     assert.equal(afterUrlRow.image_height, null);
+    assert.equal(afterUrlRow.image_bg_color, null);
+    assert.equal(afterUrlRow.image_content_left, null);
+    assert.equal(afterUrlRow.image_content_top, null);
+    assert.equal(afterUrlRow.image_content_right, null);
+    assert.equal(afterUrlRow.image_content_bottom, null);
+    assert.equal(afterUrlRow.image_analyzed_at, null);
 
     // Re-upload and delete image -> clears columns.
     const tallMp = buildMultipartPayload({
@@ -1268,10 +1295,29 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
     assert.equal(deletedImg.statusCode, 200);
     assert.equal(deletedImg.json().item.image, null);
     const afterDelRow = db
-      .prepare('SELECT image_width, image_height FROM items WHERE id = ?')
-      .get(id) as { image_width: number | null; image_height: number | null };
+      .prepare(
+        `SELECT image_width, image_height, image_bg_color, image_content_left, image_content_top,
+                image_content_right, image_content_bottom, image_analyzed_at
+         FROM items WHERE id = ?`,
+      )
+      .get(id) as {
+      image_width: number | null;
+      image_height: number | null;
+      image_bg_color: string | null;
+      image_content_left: number | null;
+      image_content_top: number | null;
+      image_content_right: number | null;
+      image_content_bottom: number | null;
+      image_analyzed_at: string | null;
+    };
     assert.equal(afterDelRow.image_width, null);
     assert.equal(afterDelRow.image_height, null);
+    assert.equal(afterDelRow.image_bg_color, null);
+    assert.equal(afterDelRow.image_content_left, null);
+    assert.equal(afterDelRow.image_content_top, null);
+    assert.equal(afterDelRow.image_content_right, null);
+    assert.equal(afterDelRow.image_content_bottom, null);
+    assert.equal(afterDelRow.image_analyzed_at, null);
 
     // Legacy backfill: simulate two pre-migration uploads (one readable on disk, one missing).
     const legacyOk = await createItem({ name: 'Legacy Upload OK' });
@@ -1312,6 +1358,8 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
       url: `/uploads/${legacyFilename}`,
       width: 1440,
       height: 960,
+      bgColor: null,
+      contentBox: null,
     });
     assert.equal(hydrated.json().item.updatedAt, legacyOk.updatedAt);
 

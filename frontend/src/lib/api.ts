@@ -4,11 +4,20 @@ export interface MoneyDto {
   currency: string;
 }
 
+export interface ImageContentBoxDto {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface ItemImageDto {
   kind: 'upload' | 'url';
   url: string;
   width: number | null;
   height: number | null;
+  bgColor: string | null;
+  contentBox: ImageContentBoxDto | null;
 }
 
 export type ReservationStatus = 'available' | 'reserved_by_me' | 'reserved_by_other';

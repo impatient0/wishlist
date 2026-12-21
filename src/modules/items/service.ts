@@ -4,6 +4,7 @@ import type { Clock } from '../../lib/clock.js';
 import { NotFoundError, ValidationError } from '../../lib/errors.js';
 import { fromMinorUnits, ISO_CURRENCY_PATTERN, toMinorUnits } from '../../lib/money.js';
 import {
+  analyzeItemImage,
   deleteUploadedImage,
   parseImageDimensions,
   readUploadedImage,
@@ -126,11 +127,25 @@ function toImageDto(item: ItemRecord): ItemImageDto | null {
     return null;
   }
   if (item.imageKind === 'upload') {
+    const contentBox =
+      item.imageContentLeft !== null &&
+      item.imageContentTop !== null &&
+      item.imageContentRight !== null &&
+      item.imageContentBottom !== null
+        ? {
+            left: item.imageContentLeft,
+            top: item.imageContentTop,
+            right: item.imageContentRight,
+            bottom: item.imageContentBottom,
+          }
+        : null;
     return {
       kind: 'upload',
       url: `/uploads/${item.imageValue}`,
       width: item.imageWidth,
       height: item.imageHeight,
+      bgColor: item.imageBgColor,
+      contentBox,
     };
   }
   return {
@@ -138,6 +153,8 @@ function toImageDto(item: ItemRecord): ItemImageDto | null {
     url: item.imageValue,
     width: null,
     height: null,
+    bgColor: null,
+    contentBox: null,
   };
 }
 
@@ -234,6 +251,12 @@ export class ItemsService {
       imageValue: imageUrl,
       imageWidth: null,
       imageHeight: null,
+      imageBgColor: null,
+      imageContentLeft: null,
+      imageContentTop: null,
+      imageContentRight: null,
+      imageContentBottom: null,
+      imageAnalyzedAt: null,
       tags,
       nowIso: this.clock().toISOString(),
     });
@@ -253,13 +276,25 @@ export class ItemsService {
     let imageValue: string | null | undefined;
     let imageWidth: null | undefined;
     let imageHeight: null | undefined;
+    let imageBgColor: null | undefined;
+    let imageContentLeft: null | undefined;
+    let imageContentTop: null | undefined;
+    let imageContentRight: null | undefined;
+    let imageContentBottom: null | undefined;
+    let imageAnalyzedAt: null | undefined;
     if (input.imageUrl !== undefined) {
       const normalizedUrl = normalizeNullableUrl(input.imageUrl, 'imageUrl');
       imageKind = normalizedUrl !== null ? 'url' : null;
       imageValue = normalizedUrl;
-      // ADR 0003: switching to external URL or clearing image always clears persisted dimensions.
+      // ADR 0003: switching to external URL or clearing image always clears persisted dimensions and framing metadata.
       imageWidth = null;
       imageHeight = null;
+      imageBgColor = null;
+      imageContentLeft = null;
+      imageContentTop = null;
+      imageContentRight = null;
+      imageContentBottom = null;
+      imageAnalyzedAt = null;
     }
 
     const updated = this.repository.update(id, {
@@ -272,6 +307,12 @@ export class ItemsService {
       imageValue,
       imageWidth,
       imageHeight,
+      imageBgColor,
+      imageContentLeft,
+      imageContentTop,
+      imageContentRight,
+      imageContentBottom,
+      imageAnalyzedAt,
       tags,
       nowIso: this.clock().toISOString(),
     });
@@ -325,8 +366,16 @@ export class ItemsService {
     }
 
     const filename = await saveUploadedImage(this.uploadsDir, data);
-    // ADR 0003: parse pixel dimensions directly from validated header bytes on local upload.
+    // ADR 0003: parse pixel dimensions from header bytes and analyze framing/background on local upload.
     const dimensions = parseImageDimensions(data);
+    const analysis = await analyzeItemImage(data);
+    const nowIso = this.clock().toISOString();
+    if (analysis === null) {
+      this.logger.warn(
+        { itemId: id, filename },
+        'Failed to decode uploaded image for framing analysis',
+      );
+    }
 
     let updated;
     try {
@@ -335,7 +384,13 @@ export class ItemsService {
         imageValue: filename,
         imageWidth: dimensions?.width ?? null,
         imageHeight: dimensions?.height ?? null,
-        nowIso: this.clock().toISOString(),
+        imageBgColor: analysis?.bgColor ?? null,
+        imageContentLeft: analysis?.contentBox?.left ?? null,
+        imageContentTop: analysis?.contentBox?.top ?? null,
+        imageContentRight: analysis?.contentBox?.right ?? null,
+        imageContentBottom: analysis?.contentBox?.bottom ?? null,
+        imageAnalyzedAt: analysis !== null ? nowIso : null,
+        nowIso,
       });
     } catch (err) {
       await this.cleanupUploadedImage(filename);
@@ -364,6 +419,12 @@ export class ItemsService {
       imageValue: null,
       imageWidth: null,
       imageHeight: null,
+      imageBgColor: null,
+      imageContentLeft: null,
+      imageContentTop: null,
+      imageContentRight: null,
+      imageContentBottom: null,
+      imageAnalyzedAt: null,
       nowIso: this.clock().toISOString(),
     });
 
@@ -422,6 +483,61 @@ export async function backfillUploadImageDimensions(
       options.logger.warn(
         { err, itemId: row.id, filename: row.imageValue },
         'Skipping image dimension backfill for unreadable upload',
+      );
+    }
+  }
+
+  return { scanned: pending.length, updated, skipped };
+}
+
+export interface BackfillImageAnalysisOptions {
+  db: Database.Database;
+  uploadsDir: string;
+  clock: Clock;
+  logger: ItemsLogger;
+}
+
+export interface BackfillImageAnalysisResult {
+  scanned: number;
+  updated: number;
+  skipped: number;
+}
+
+// ADR 0003: idempotent startup backfill scanning image_kind = 'upload' AND image_analyzed_at IS NULL.
+export async function backfillUploadImageAnalysis(
+  options: BackfillImageAnalysisOptions,
+): Promise<BackfillImageAnalysisResult> {
+  // Backfill only reads and updates image analysis columns; deleteById is never invoked.
+  const repository = new ItemsRepository(options.db, () => false);
+  const pending = repository.listUploadsPendingAnalysis();
+
+  let updated = 0;
+  let skipped = 0;
+
+  for (const row of pending) {
+    try {
+      const file = await readUploadedImage(options.uploadsDir, row.imageValue);
+      const analysis = await analyzeItemImage(file.data);
+      if (analysis === null) {
+        skipped += 1;
+        options.logger.warn(
+          { itemId: row.id, filename: row.imageValue },
+          'Skipping image framing analysis backfill for undecodable upload',
+        );
+        continue;
+      }
+      if (
+        repository.setImageAnalysis(row.id, row.imageValue, analysis, options.clock().toISOString())
+      ) {
+        updated += 1;
+      } else {
+        skipped += 1;
+      }
+    } catch (err) {
+      skipped += 1;
+      options.logger.warn(
+        { err, itemId: row.id, filename: row.imageValue },
+        'Skipping image framing analysis backfill for unreadable upload',
       );
     }
   }

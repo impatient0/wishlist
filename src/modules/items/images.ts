@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import { mkdir, open, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import { NotFoundError, PayloadTooLargeError, UnsupportedMediaTypeError } from '../../lib/errors.js';
+import type { ImageContentBoxDto } from './schemas.js';
+
+// ADR 0002 & ADR 0003: disable libvips cache and cap concurrency to stay well within the < 100 MiB RSS budget.
+sharp.cache(false);
+sharp.concurrency(1);
 
 // ADR 0003: 5 MiB max upload size and strict filename validation pattern.
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -18,6 +24,336 @@ export interface DetectedImageFormat {
 export interface ImageDimensions {
   width: number;
   height: number;
+}
+
+export interface ImageAnalysisResult {
+  bgColor: string | null;
+  contentBox: ImageContentBoxDto | null;
+}
+
+const ANALYSIS_MAX_EDGE = 128;
+const ALPHA_OPAQUE_THRESHOLD = 128;
+const UNIFORM_BORDER_RATIO = 0.85;
+// Absorbs mild JPEG compression noise (~10 per channel) while separating distinct greys (e.g. #EFEFEF vs #FFFFFF).
+const UNIFORM_COLOR_TOLERANCE = 18;
+const UNIFORM_COLOR_TOLERANCE_SQ = UNIFORM_COLOR_TOLERANCE * UNIFORM_COLOR_TOLERANCE;
+// Distinguishes near-blank smooth gradients (~1-3 Sobel energy) from textured/subject photos (>= 15).
+const MIN_MEAN_EDGE_ENERGY = 4.0;
+const EDGE_ENERGY_LOW_QUANTILE = 0.05;
+const EDGE_ENERGY_HIGH_QUANTILE = 0.95;
+
+function medianChannel(values: number[]): number {
+  values.sort((a, b) => a - b);
+  const mid = values.length >> 1;
+  if ((values.length & 1) === 1) {
+    return values[mid]!;
+  }
+  return Math.round((values[mid - 1]! + values[mid]!) / 2);
+}
+
+function rgbToUpperHex(r: number, g: number, b: number): string {
+  const toByteHex = (value: number): string => value.toString(16).padStart(2, '0');
+  return `#${toByteHex(r)}${toByteHex(g)}${toByteHex(b)}`.toUpperCase();
+}
+
+function colorDistSq(
+  r1: number,
+  g1: number,
+  b1: number,
+  r2: number,
+  g2: number,
+  b2: number,
+): number {
+  const dr = r1 - r2;
+  const dg = g1 - g2;
+  const db = b1 - b2;
+  return dr * dr + dg * dg + db * db;
+}
+
+function normalizeBox(
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+  width: number,
+  height: number,
+): ImageContentBoxDto {
+  const round4 = (value: number): number => Math.round(value * 10000) / 10000;
+  const left = Math.max(0, Math.min(0.9999, round4(minX / width)));
+  const top = Math.max(0, Math.min(0.9999, round4(minY / height)));
+  const right = Math.max(left + 0.0001, Math.min(1, round4((maxX + 1) / width)));
+  const bottom = Math.max(top + 0.0001, Math.min(1, round4((maxY + 1) / height)));
+  return { left, top, right, bottom };
+}
+
+function collectBorderIndices(width: number, height: number): number[] {
+  const indices: number[] = [];
+  for (let x = 0; x < width; x++) {
+    indices.push(x);
+  }
+  if (height > 1) {
+    const bottomRowOffset = (height - 1) * width;
+    for (let x = 0; x < width; x++) {
+      indices.push(bottomRowOffset + x);
+    }
+  }
+  if (width > 1) {
+    for (let y = 1; y < height - 1; y++) {
+      const rowOffset = y * width;
+      indices.push(rowOffset);
+      indices.push(rowOffset + width - 1);
+    }
+  } else {
+    for (let y = 1; y < height - 1; y++) {
+      indices.push(y * width);
+    }
+  }
+  return indices;
+}
+
+function floodFillForegroundBox(
+  width: number,
+  height: number,
+  borderIndices: readonly number[],
+  isBackground: (pixelIndex: number) => boolean,
+): ImageContentBoxDto | null {
+  const totalPixels = width * height;
+  const visited = new Uint8Array(totalPixels);
+  const queue = new Int32Array(totalPixels);
+  let head = 0;
+  let tail = 0;
+
+  for (const idx of borderIndices) {
+    if (visited[idx] === 0 && isBackground(idx)) {
+      visited[idx] = 1;
+      queue[tail++] = idx;
+    }
+  }
+
+  while (head < tail) {
+    const idx = queue[head++]!;
+    const x = idx % width;
+    const y = (idx - x) / width;
+
+    if (x > 0) {
+      const leftIdx = idx - 1;
+      if (visited[leftIdx] === 0 && isBackground(leftIdx)) {
+        visited[leftIdx] = 1;
+        queue[tail++] = leftIdx;
+      }
+    }
+    if (x + 1 < width) {
+      const rightIdx = idx + 1;
+      if (visited[rightIdx] === 0 && isBackground(rightIdx)) {
+        visited[rightIdx] = 1;
+        queue[tail++] = rightIdx;
+      }
+    }
+    if (y > 0) {
+      const upIdx = idx - width;
+      if (visited[upIdx] === 0 && isBackground(upIdx)) {
+        visited[upIdx] = 1;
+        queue[tail++] = upIdx;
+      }
+    }
+    if (y + 1 < height) {
+      const downIdx = idx + width;
+      if (visited[downIdx] === 0 && isBackground(downIdx)) {
+        visited[downIdx] = 1;
+        queue[tail++] = downIdx;
+      }
+    }
+  }
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < height; y++) {
+    const rowOffset = y * width;
+    for (let x = 0; x < width; x++) {
+      if (visited[rowOffset + x] === 0) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX === -1) {
+    return null;
+  }
+
+  return normalizeBox(minX, minY, maxX, maxY, width, height);
+}
+
+function findQuantileIndex(energy: Float64Array, threshold: number): number {
+  let cumulative = 0;
+  for (let i = 0; i < energy.length; i++) {
+    cumulative += energy[i]!;
+    if (cumulative >= threshold) {
+      return i;
+    }
+  }
+  return energy.length - 1;
+}
+
+function computeSobelFocalBox(data: Buffer, width: number, height: number): ImageContentBoxDto | null {
+  if (width < 3 || height < 3) {
+    return null;
+  }
+
+  const luma = new Float32Array(width * height);
+  for (let i = 0; i < luma.length; i++) {
+    const p = i * 4;
+    // Composite transparent pixels over white so mixed-alpha regions do not inject fake dark edges.
+    const alpha = data[p + 3]! / 255;
+    const invAlpha = 1 - alpha;
+    const r = data[p]! * alpha + 255 * invAlpha;
+    const g = data[p + 1]! * alpha + 255 * invAlpha;
+    const b = data[p + 2]! * alpha + 255 * invAlpha;
+    luma[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+  }
+
+  const colEnergy = new Float64Array(width);
+  const rowEnergy = new Float64Array(height);
+  let totalEnergy = 0;
+
+  for (let y = 1; y < height - 1; y++) {
+    const prevRow = (y - 1) * width;
+    const currRow = y * width;
+    const nextRow = (y + 1) * width;
+    for (let x = 1; x < width - 1; x++) {
+      const tl = luma[prevRow + x - 1]!;
+      const tc = luma[prevRow + x]!;
+      const tr = luma[prevRow + x + 1]!;
+      const ml = luma[currRow + x - 1]!;
+      const mr = luma[currRow + x + 1]!;
+      const bl = luma[nextRow + x - 1]!;
+      const bc = luma[nextRow + x]!;
+      const br = luma[nextRow + x + 1]!;
+
+      const gx = -tl + tr - 2 * ml + 2 * mr - bl + br;
+      const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
+      const magnitude = Math.hypot(gx, gy);
+
+      colEnergy[x] = colEnergy[x]! + magnitude;
+      rowEnergy[y] = rowEnergy[y]! + magnitude;
+      totalEnergy += magnitude;
+    }
+  }
+
+  const interiorCount = (width - 2) * (height - 2);
+  if (totalEnergy / interiorCount < MIN_MEAN_EDGE_ENERGY) {
+    return null;
+  }
+
+  const lowThreshold = totalEnergy * EDGE_ENERGY_LOW_QUANTILE;
+  const highThreshold = totalEnergy * EDGE_ENERGY_HIGH_QUANTILE;
+  const minX = findQuantileIndex(colEnergy, lowThreshold);
+  const maxX = Math.max(minX, findQuantileIndex(colEnergy, highThreshold));
+  const minY = findQuantileIndex(rowEnergy, lowThreshold);
+  const maxY = Math.max(minY, findQuantileIndex(rowEnergy, highThreshold));
+
+  return normalizeBox(minX, minY, maxX, maxY, width, height);
+}
+
+// ADR 0003: EXIF-oriented border-flood uniform background + Sobel focal box analysis via sharp.
+// Returns null if sharp fails to decode a corrupted/malformed buffer.
+export async function analyzeItemImage(buffer: Buffer): Promise<ImageAnalysisResult | null> {
+  let raw: Buffer;
+  let width: number;
+  let height: number;
+  try {
+    const decoded = await sharp(buffer, { pages: 1 })
+      .rotate()
+      .resize(ANALYSIS_MAX_EDGE, ANALYSIS_MAX_EDGE, {
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    raw = decoded.data;
+    width = decoded.info.width;
+    height = decoded.info.height;
+  } catch {
+    return null;
+  }
+
+  if (width <= 0 || height <= 0 || raw.length < width * height * 4) {
+    return null;
+  }
+
+  const borderIndices = collectBorderIndices(width, height);
+  let transparentBorderCount = 0;
+  const borderR: number[] = [];
+  const borderG: number[] = [];
+  const borderB: number[] = [];
+
+  for (const idx of borderIndices) {
+    const p = idx * 4;
+    if (raw[p + 3]! < ALPHA_OPAQUE_THRESHOLD) {
+      transparentBorderCount += 1;
+    } else {
+      borderR.push(raw[p]!);
+      borderG.push(raw[p + 1]!);
+      borderB.push(raw[p + 2]!);
+    }
+  }
+
+  // Transparent outer border: flood-fill alpha directly so dark or white cutout subjects stay intact and bgColor never turns black.
+  if (transparentBorderCount / borderIndices.length >= UNIFORM_BORDER_RATIO) {
+    const contentBox = floodFillForegroundBox(
+      width,
+      height,
+      borderIndices,
+      (idx) => raw[idx * 4 + 3]! < ALPHA_OPAQUE_THRESHOLD,
+    );
+    return { bgColor: null, contentBox };
+  }
+
+  if (borderR.length > 0) {
+    const medR = medianChannel(borderR);
+    const medG = medianChannel(borderG);
+    const medB = medianChannel(borderB);
+
+    let matchingBorderCount = 0;
+    for (const idx of borderIndices) {
+      const p = idx * 4;
+      if (
+        raw[p + 3]! >= ALPHA_OPAQUE_THRESHOLD &&
+        colorDistSq(raw[p]!, raw[p + 1]!, raw[p + 2]!, medR, medG, medB) <= UNIFORM_COLOR_TOLERANCE_SQ
+      ) {
+        matchingBorderCount += 1;
+      }
+    }
+
+    if (matchingBorderCount / borderIndices.length >= UNIFORM_BORDER_RATIO) {
+      const bgColor = rgbToUpperHex(medR, medG, medB);
+      const contentBox = floodFillForegroundBox(
+        width,
+        height,
+        borderIndices,
+        (idx) => {
+          const p = idx * 4;
+          return (
+            raw[p + 3]! >= ALPHA_OPAQUE_THRESHOLD &&
+            colorDistSq(raw[p]!, raw[p + 1]!, raw[p + 2]!, medR, medG, medB) <=
+              UNIFORM_COLOR_TOLERANCE_SQ
+          );
+        },
+      );
+      return { bgColor, contentBox };
+    }
+  }
+
+  return {
+    bgColor: null,
+    contentBox: computeSobelFocalBox(raw, width, height),
+  };
 }
 
 const CONTENT_TYPES_BY_EXTENSION: Record<ImageExtension, string> = {
