@@ -214,7 +214,7 @@ export function validateImageFile(file: {
 
 export function itemToFormValues(
   item: AdminItemDto | null,
-  defaultCurrency = 'RUB',
+  defaultCurrency: string,
 ): ItemFormValues {
   if (item === null) {
     return {
@@ -334,7 +334,7 @@ export function validateAndBuildItemPayload(
 
 export function viewToFormValues(
   view: ViewConfigDto | null,
-  defaultCurrency = 'RUB',
+  defaultCurrency: string,
 ): ViewFormValues {
   if (view === null) {
     return {
@@ -561,6 +561,10 @@ export function validateAndBuildViewPayload(
   };
 }
 
+function isValidFxRate(rate: number | undefined): rate is number {
+  return typeof rate === 'number' && Number.isFinite(rate) && rate > 0;
+}
+
 export function convertMinorWithRates(
   amountMinor: number,
   sourceCurrency: string,
@@ -572,14 +576,7 @@ export function convertMinorWithRates(
   }
   const sourceRate = rates[sourceCurrency];
   const targetRate = rates[targetCurrency];
-  if (
-    typeof sourceRate !== 'number' ||
-    !Number.isFinite(sourceRate) ||
-    sourceRate <= 0 ||
-    typeof targetRate !== 'number' ||
-    !Number.isFinite(targetRate) ||
-    targetRate <= 0
-  ) {
+  if (!isValidFxRate(sourceRate) || !isValidFxRate(targetRate)) {
     return null;
   }
   return Math.round(amountMinor * (targetRate / sourceRate));
@@ -630,6 +627,15 @@ export function evaluateViewPreviewDraft(
 
   const includedSet = new Set(draft.includedItemIds);
   const missingCurrencies = new Set<string>();
+  // Match FxService.convertMinor (ADR 0003): only flag currencies lacking a valid positive rate.
+  const recordMissingFxCurrencies = (sourceCurrency: string, targetCurrency: string): void => {
+    if (!isValidFxRate(rates[sourceCurrency])) {
+      missingCurrencies.add(sourceCurrency);
+    }
+    if (!isValidFxRate(rates[targetCurrency])) {
+      missingCurrencies.add(targetCurrency);
+    }
+  };
 
   const toPreviewItem = (item: AdminItemDto): PreviewItemDto => {
     let convertedPrice: MoneyDto | null = null;
@@ -641,8 +647,7 @@ export function evaluateViewPreviewDraft(
         rates,
       );
       if (convertedMinor === null) {
-        missingCurrencies.add(item.price.currency);
-        missingCurrencies.add(displayCurrency);
+        recordMissingFxCurrencies(item.price.currency, displayCurrency);
       } else {
         convertedPrice = {
           amount: convertedMinor / 100,
@@ -697,8 +702,7 @@ export function evaluateViewPreviewDraft(
         rates,
       );
       if (convertedMinor === null) {
-        missingCurrencies.add(item.price.currency);
-        missingCurrencies.add(filterCurrency);
+        recordMissingFxCurrencies(item.price.currency, filterCurrency);
         continue;
       }
       if (minMinor !== null && convertedMinor < minMinor) {

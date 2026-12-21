@@ -88,6 +88,7 @@ export function ItemsLedger({
             type="search"
             className="field sm:w-[240px]"
             placeholder={dict.adminSearchPlaceholder}
+            maxLength={200} // Matches listItemsQuerySchema.properties.search.maxLength (ADR 0006).
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}
           />
@@ -103,6 +104,7 @@ export function ItemsLedger({
           <button
             type="button"
             className={`rubric-btn ${selectedTag === ALL_TAG ? 'rubric-on' : ''}`}
+            aria-pressed={selectedTag === ALL_TAG}
             onClick={() => onTagChange(ALL_TAG)}
           >
             {dict.all}
@@ -112,6 +114,7 @@ export function ItemsLedger({
               key={tag}
               type="button"
               className={`rubric-btn ${selectedTag === tag ? 'rubric-on' : ''}`}
+              aria-pressed={selectedTag === tag}
               onClick={() => onTagChange(selectedTag === tag ? ALL_TAG : tag)}
             >
               #{tag}

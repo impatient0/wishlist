@@ -450,6 +450,7 @@ export function ViewBuilder({
                         <button
                           key={tag}
                           type="button"
+                          aria-pressed={active}
                           className={`rubric-btn ${active ? 'rubric-on' : ''}`}
                           onClick={() =>
                             setValues((prev) => ({

@@ -370,7 +370,7 @@ describe('view builder state and live draft preview', () => {
     expect(manualResult.items.map((i) => i.id)).toEqual(['item-b']);
   });
 
-  it('reports missing FX currencies instead of throwing during draft evaluation', () => {
+  it('reports only actually missing or invalid FX currencies during draft evaluation', () => {
     const draft = {
       ...viewToFormValues(null, 'RUB'),
       filterCurrency: 'KZT',
@@ -378,7 +378,45 @@ describe('view builder state and live draft preview', () => {
     };
     const result = evaluateViewPreviewDraft(catalog, draft, rates, null);
     expect(result.items).toEqual([]);
-    expect(result.missingFxCurrencies).toEqual(['KZT', 'RUB', 'USD']);
+    expect(result.missingFxCurrencies).toEqual(['KZT']);
+
+    // Invalid (non-positive / non-finite) rates count as missing; valid peer currencies are omitted.
+    const invalidRates = { USD: 0, RUB: 100, EUR: Number.NaN, KZT: -1, GBP: Number.POSITIVE_INFINITY };
+    const invalidCatalog = [
+      makeItem({ id: 'i-usd', name: 'USD item', price: { amount: 10, currency: 'USD' } }),
+      makeItem({ id: 'i-eur', name: 'EUR item', price: { amount: 10, currency: 'EUR' } }),
+      makeItem({ id: 'i-gbp', name: 'GBP item', price: { amount: 10, currency: 'GBP' } }),
+      makeItem({ id: 'i-rub', name: 'RUB item', price: { amount: 1000, currency: 'RUB' } }),
+    ];
+    const invalidResult = evaluateViewPreviewDraft(
+      invalidCatalog,
+      { ...viewToFormValues(null, 'RUB'), filterCurrency: 'RUB', maxPrice: '5000' },
+      invalidRates,
+      null,
+    );
+    expect(invalidResult.items.map((i) => i.id)).toEqual(['i-rub']);
+    expect(invalidResult.missingFxCurrencies).toEqual(['EUR', 'GBP', 'USD']);
+
+    // Missing display currency reports only the display currency when item rates are valid.
+    const displayResult = evaluateViewPreviewDraft(
+      catalog,
+      { ...viewToFormValues(null, 'RUB'), selectionMode: 'manual', includedItemIds: ['item-a'] },
+      rates,
+      'KZT',
+    );
+    expect(displayResult.items[0]?.convertedPrice).toBeNull();
+    expect(displayResult.missingFxCurrencies).toEqual(['KZT']);
+
+    // Same-currency evaluation bypasses FX lookup even if that currency is absent from rates.
+    const sameCurrencyResult = evaluateViewPreviewDraft(
+      [makeItem({ id: 'i-kzt', name: 'KZT item', price: { amount: 5000, currency: 'KZT' } })],
+      { ...viewToFormValues(null, 'KZT'), filterCurrency: 'KZT', maxPrice: '10000' },
+      rates,
+      'KZT',
+    );
+    expect(sameCurrencyResult.items.map((i) => i.id)).toEqual(['i-kzt']);
+    expect(sameCurrencyResult.items[0]?.convertedPrice).toEqual({ amount: 5000, currency: 'KZT' });
+    expect(sameCurrencyResult.missingFxCurrencies).toEqual([]);
   });
 
   it('never falls back to stale or draft items when a saved preview fetch fails', () => {

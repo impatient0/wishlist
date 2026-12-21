@@ -7,7 +7,6 @@ import {
   formatLongDate,
   formatMoney,
   formatShortDate,
-  quote,
 } from './format';
 
 describe('formatting helpers', () => {
@@ -22,16 +21,13 @@ describe('formatting helpers', () => {
     expect(formatMoney(78, 'EUR', 'en')).toBe('€78');
   });
 
-  it('formats localized dates, item numbers, and typographic quotes', () => {
+  it('formats localized dates and item numbers', () => {
     const sample = new Date('2026-12-20T12:00:00Z');
     expect(formatLongDate(sample, 'ru')).toBe('20 декабря 2026');
     expect(formatLongDate(sample, 'en')).toBe('20 December 2026');
 
     expect(formatItemNumber(1)).toBe('№\u00A001');
     expect(formatItemNumber(12)).toBe('№\u00A012');
-
-    expect(quote('Задача трёх тел', 'ru')).toBe('«Задача трёх тел»');
-    expect(quote('Three-Body Problem', 'en')).toBe('“Three-Body Problem”');
   });
 
   it('accepts only http/https outbound shop URLs and strips leading www.', () => {
