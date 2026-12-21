@@ -148,7 +148,7 @@ function frameChromeLoss(frame: AdFrame, isMobile: boolean): { padX: number; pad
   }
 }
 
-// DESIGN.md §4 & §5.2: models the actual rendered .ad-plate aspect ratio for (cols, w, h, layoutVariant),
+// DESIGN.md §4 & §5.2: models the actual rendered .entry-plate aspect ratio for (cols, w, h, layoutVariant),
 // matching track widths/heights, frame chrome, split percentages (44%/47%), ribbon, and description lines in app.css.
 export function estimatePlateAspectRatio(
   item: PublicItemDto,

@@ -80,6 +80,8 @@ const CSS_OUTLINE_NONE_PATTERN =
   /(?<![a-zA-Z0-9_-])outline\s*:\s*(none|0(?:px|rem|em)?)\b(?=\s*(?:!important)?\s*(?:;|}|$))/gi;
 const INLINE_OUTLINE_NONE_PATTERN =
   /(?<![a-zA-Z0-9_$-])outline\s*:\s*(?:['"`](none|0(?:px|rem|em)?)['"`]|(0)(?=\s*[,}]))/gi;
+const FORBIDDEN_ADBLOCK_CLASS_PATTERN = /^ad-[a-zA-Z0-9_-]+$/;
+const FORBIDDEN_ADBLOCK_CSS_SELECTOR_PATTERN = /(?<![0-9])\.ad-[a-zA-Z0-9_-]+/g;
 
 const EXTERNAL_CSS_URL_PATTERN = /url\(\s*['"]?((?:https?:)?\/\/[^'"\s)]+)['"]?\s*\)/gi;
 const EXTERNAL_CSS_IMPORT_PATTERN = /@import\s+(?:url\(\s*)?['"]?((?:https?:)?\/\/[^'"\s);]+)/gi;
@@ -156,6 +158,37 @@ function stripCssComments(css) {
         }
         out += c === '\n' ? '\n' : ' ';
         i += 1;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+// Replace quoted strings with spaces while keeping newlines so selector scans ignore string literals.
+function stripCssStrings(css) {
+  let out = '';
+  let i = 0;
+  while (i < css.length) {
+    const ch = css[i];
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      out += ' ';
+      i += 1;
+      while (i < css.length) {
+        const c = css[i];
+        if (c === '\\' && i + 1 < css.length) {
+          out += css[i + 1] === '\n' ? ' \n' : '  ';
+          i += 2;
+          continue;
+        }
+        out += c === '\n' ? '\n' : ' ';
+        i += 1;
+        if (c === quote) {
+          break;
+        }
       }
       continue;
     }
@@ -426,7 +459,21 @@ function buildCssBlockRanges(css) {
 
 function lintCssContent(relPath, cssContent, lineOffset, isStylesheet, isTokenFile, violations) {
   const cleaned = stripCssComments(cssContent);
+  const cleanedNoStrings = stripCssStrings(cleaned);
   const blockTracker = buildCssBlockRanges(cleaned);
+
+  FORBIDDEN_ADBLOCK_CSS_SELECTOR_PATTERN.lastIndex = 0;
+  let adClassMatch;
+  while ((adClassMatch = FORBIDDEN_ADBLOCK_CSS_SELECTOR_PATTERN.exec(cleanedNoStrings)) !== null) {
+    pushViolation(
+      violations,
+      relPath,
+      lineOffset + getLineNumber(cleanedNoStrings, adClassMatch.index) - 1,
+      'forbidden-adblock-class',
+      adClassMatch[0],
+      'ad-* CSS class triggers ad-blocker cosmetic filters such as ##.ad-card; use a neutral prefix like entry-* (DESIGN.md §10)',
+    );
+  }
 
   // @apply utilities in stylesheets / inline <style>
   const applyPattern = /@apply\s+([^;}{]+);/gi;
@@ -576,6 +623,16 @@ function checkClassTokens(relPath, classString, lineNo, violations) {
     if (bareRule) {
       pushViolation(violations, relPath, lineNo, bareRule[0], token, bareRule[1]);
     }
+    if (FORBIDDEN_ADBLOCK_CLASS_PATTERN.test(utility)) {
+      pushViolation(
+        violations,
+        relPath,
+        lineNo,
+        'forbidden-adblock-class',
+        token,
+        'ad-* CSS class triggers ad-blocker cosmetic filters such as ##.ad-card; use a neutral prefix like entry-* (DESIGN.md §10)',
+      );
+    }
   }
 }
 
@@ -607,7 +664,7 @@ function readTemplateChunks(content, startIndex) {
     }
     if (content[i] === '$' && content[i + 1] === '{') {
       chunks.push({ text: content.slice(segStart, i), offset: segStart });
-      const inner = extractStringChunksFromJsExpression(content, i + 2);
+      const inner = extractStringChunksFromJsExpression(content, i + 2, '{', '}');
       chunks.push(...inner.chunks);
       i = inner.nextIndex;
       segStart = i;
@@ -623,11 +680,11 @@ function readTemplateChunks(content, startIndex) {
   return { chunks, nextIndex: content.length };
 }
 
-function extractStringChunksFromJsExpression(content, startIndex) {
+function extractStringChunksFromJsExpression(content, startIndex, openChar, closeChar) {
   const chunks = [];
-  let braceDepth = 1;
+  let depth = 1;
   let i = startIndex;
-  while (i < content.length && braceDepth > 0) {
+  while (i < content.length && depth > 0) {
     const ch = content[i];
     if (ch === '"' || ch === "'") {
       const quoted = readQuotedString(content, i);
@@ -641,10 +698,10 @@ function extractStringChunksFromJsExpression(content, startIndex) {
       i = tpl.nextIndex;
       continue;
     }
-    if (ch === '{') {
-      braceDepth += 1;
-    } else if (ch === '}') {
-      braceDepth -= 1;
+    if (ch === openChar) {
+      depth += 1;
+    } else if (ch === closeChar) {
+      depth -= 1;
     }
     i += 1;
   }
@@ -671,7 +728,12 @@ function lintBareClassUtilities(relPath, content, violations) {
         checkClassTokens(relPath, chunk.text, getLineNumber(content, chunk.offset), violations);
       }
     } else if (opener === '{') {
-      const expr = extractStringChunksFromJsExpression(content, valueStart + 1);
+      const expr = extractStringChunksFromJsExpression(content, valueStart + 1, '{', '}');
+      for (const chunk of expr.chunks) {
+        checkClassTokens(relPath, chunk.text, getLineNumber(content, chunk.offset), violations);
+      }
+    } else if (opener === '[') {
+      const expr = extractStringChunksFromJsExpression(content, valueStart + 1, '[', ']');
       for (const chunk of expr.chunks) {
         checkClassTokens(relPath, chunk.text, getLineNumber(content, chunk.offset), violations);
       }

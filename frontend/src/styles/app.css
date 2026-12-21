@@ -268,22 +268,22 @@
   }
 }
 
-/* DESIGN.md §4: modular half-cell broadsheet ad-grid (4/6/8/10/12 sub-columns, explicit packer placements). */
-.ad-grid-packed {
+/* DESIGN.md §4: modular half-cell broadsheet entry-grid (4/6/8/10/12 sub-columns, explicit packer placements). */
+.entry-grid-packed {
   display: grid;
   gap: 8px;
   grid-auto-rows: 132px;
 }
 
 @media (min-width: 640px) {
-  .ad-grid-packed {
+  .entry-grid-packed {
     gap: 10px;
     grid-auto-rows: 146px;
   }
 }
 
 @media (min-width: 1360px) {
-  .ad-grid-packed {
+  .entry-grid-packed {
     gap: 11px;
     grid-auto-rows: 148px;
   }
@@ -532,7 +532,7 @@
 }
 
 /* DESIGN.md §5.2, §5.4 & §5.6: vintage broadsheet ad cards, 4 frames, polarity, flexing plates, price callouts */
-.ad-card {
+.entry-card {
   --card-bg: var(--paper);
   --card-fg: var(--ink);
   --card-fg2: var(--ink-2);
@@ -554,13 +554,13 @@
 }
 
 @media (min-width: 640px) {
-  .ad-card {
+  .entry-card {
     padding: 11px 12px 11px;
   }
 }
 
 /* Polarity: Inverted Ink-Block (Day = ink poster; Night = heavy-framed sunk plate) */
-html[data-mode='light'] .ad-card.pol-ink {
+html[data-mode='light'] .entry-card.pol-ink {
   --card-bg: var(--ink);
   --card-fg: var(--paper);
   --card-fg2: color-mix(in srgb, var(--paper) 78%, transparent);
@@ -568,7 +568,7 @@ html[data-mode='light'] .ad-card.pol-ink {
   --card-rule: color-mix(in srgb, var(--paper) 30%, transparent);
 }
 
-html[data-mode='dark'] .ad-card.pol-ink {
+html[data-mode='dark'] .entry-card.pol-ink {
   --card-bg: var(--paper-sunk);
   --card-fg: var(--ink);
   --card-fg2: var(--ink-2);
@@ -578,12 +578,12 @@ html[data-mode='dark'] .ad-card.pol-ink {
 }
 
 /* Four approved vintage printer's frame styles (corner-square frame excluded) */
-.ad-card.frame-double {
+.entry-card.frame-double {
   border: 2px solid var(--ink);
   padding: 12px 12px 11px;
 }
 
-.ad-card.frame-double::before {
+.entry-card.frame-double::before {
   content: '';
   position: absolute;
   inset: 3px;
@@ -591,7 +591,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   pointer-events: none;
 }
 
-.ad-card.frame-oxford {
+.entry-card.frame-oxford {
   border: 1px solid var(--ink);
   border-top: 3px solid var(--ink);
   border-bottom: 3px solid var(--ink);
@@ -599,7 +599,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   padding-bottom: 11px;
 }
 
-.ad-card.frame-oxford::before {
+.entry-card.frame-oxford::before {
   content: '';
   position: absolute;
   top: 2px;
@@ -611,12 +611,12 @@ html[data-mode='dark'] .ad-card.pol-ink {
   pointer-events: none;
 }
 
-.ad-card.frame-coupon {
+.entry-card.frame-coupon {
   border: 1px solid var(--ink);
   padding: 12px 12px 11px;
 }
 
-.ad-card.frame-coupon::before {
+.entry-card.frame-coupon::before {
   content: '';
   position: absolute;
   inset: 3px;
@@ -624,7 +624,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   pointer-events: none;
 }
 
-.ad-hit {
+.entry-hit {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -642,7 +642,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   z-index: 1;
 }
 
-.ad-ribbon {
+.entry-ribbon {
   flex-shrink: 0;
   background: var(--card-fg);
   color: var(--card-bg);
@@ -659,13 +659,13 @@ html[data-mode='dark'] .ad-card.pol-ink {
   gap: 6px;
 }
 
-.ad-ribbon-tag {
+.entry-ribbon-tag {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ad-ribbon-host {
+.entry-ribbon-host {
   font-family: var(--f-mono);
   font-size: 12px;
   font-weight: 400;
@@ -676,7 +676,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   white-space: nowrap;
 }
 
-.ad-kicker-row {
+.entry-kicker-row {
   flex-shrink: 0;
   display: flex;
   align-items: baseline;
@@ -687,7 +687,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   color: var(--card-fg2);
 }
 
-.ad-kicker-tag {
+.entry-kicker-tag {
   font-family: var(--f-body);
   font-weight: 700;
   font-size: 12px;
@@ -698,7 +698,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   white-space: nowrap;
 }
 
-.ad-kicker-host {
+.entry-kicker-host {
   font-family: var(--f-mono);
   font-size: 12px;
   overflow: hidden;
@@ -706,7 +706,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   white-space: nowrap;
 }
 
-.ad-plate {
+.entry-plate {
   display: block;
   flex: 1 1 0;
   min-height: 76px;
@@ -717,39 +717,39 @@ html[data-mode='dark'] .ad-card.pol-ink {
 }
 
 /* DESIGN.md §5.4: filter the media wrapper (not img) so contain matte tracks greyscale while sibling stamps stay vivid. */
-.ad-plate-media {
+.entry-plate-media {
   display: block;
   width: 100%;
   height: 100%;
   transition: filter 150ms ease-out;
 }
 
-.ad-plate img {
+.entry-plate img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.ad-plate-media.is-contain img {
+.entry-plate-media.is-contain img {
   object-fit: contain;
 }
 
-.ad-plate svg {
+.entry-plate svg {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-.ad-card.taken .ad-plate.has-photo .ad-plate-media {
+.entry-card.taken .entry-plate.has-photo .entry-plate-media {
   filter: grayscale(1) contrast(1.05);
 }
 
-.ad-card.taken .dim {
+.entry-card.taken .dim {
   color: var(--card-fg2);
 }
 
-.ad-title {
+.entry-title {
   flex-shrink: 0;
   font-family: var(--f-body);
   font-weight: 700;
@@ -763,27 +763,27 @@ html[data-mode='dark'] .ad-card.pol-ink {
 }
 
 @media (min-width: 640px) {
-  .ad-title {
+  .entry-title {
     font-size: 15px;
     line-height: 1.24;
   }
 }
 
-.ad-archetype-poster .ad-title {
+.entry-archetype-poster .entry-title {
   text-align: center;
   margin: 0 0 6px;
 }
 
-.ad-archetype-poster .ad-kicker-row {
+.entry-archetype-poster .entry-kicker-row {
   justify-content: center;
   text-align: center;
 }
 
-.ad-archetype-poster .ad-desc {
+.entry-archetype-poster .entry-desc {
   text-align: center;
 }
 
-.ad-desc {
+.entry-desc {
   flex-shrink: 0;
   font-size: 12px;
   line-height: 1.32;
@@ -796,14 +796,14 @@ html[data-mode='dark'] .ad-card.pol-ink {
 }
 
 @media (min-width: 640px) {
-  .ad-desc {
+  .entry-desc {
     font-size: 12.5px;
     line-height: 1.34;
   }
 }
 
-/* Wide split compositions: 1.5×1 (ad-w3) and 2×1 (ad-w4) */
-.ad-horiz-inner {
+/* Wide split compositions: 1.5×1 (entry-w3) and 2×1 (entry-w4) */
+.entry-horiz-inner {
   display: grid;
   grid-template-columns: 44% minmax(0, 1fr);
   gap: 11px;
@@ -812,18 +812,18 @@ html[data-mode='dark'] .ad-card.pol-ink {
   min-height: 0;
 }
 
-.ad-w4 .ad-horiz-inner {
+.entry-w4 .entry-horiz-inner {
   grid-template-columns: 47% minmax(0, 1fr);
   gap: 14px;
 }
 
-.ad-horiz-media {
+.entry-horiz-media {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
 
-.ad-horiz-copy {
+.entry-horiz-copy {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -831,7 +831,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
 }
 
 /* DESIGN.md §3 & §5.2: Playfair Display >= 20px only; PT Serif 700 17px on narrower tablet 1.5×1 columns. */
-.ad-w3 .ad-title {
+.entry-w3 .entry-title {
   font-family: var(--f-body);
   font-weight: 700;
   font-size: 17px;
@@ -841,14 +841,14 @@ html[data-mode='dark'] .ad-card.pol-ink {
 }
 
 @media (min-width: 1024px) {
-  .ad-w3 .ad-title {
+  .entry-w3 .entry-title {
     font-family: var(--f-display);
     font-size: 20px;
     line-height: 1.14;
   }
 }
 
-.ad-w4 .ad-title {
+.entry-w4 .entry-title {
   font-family: var(--f-display);
   font-weight: 700;
   font-size: 21px;
@@ -857,27 +857,27 @@ html[data-mode='dark'] .ad-card.pol-ink {
   -webkit-line-clamp: 2;
 }
 
-.ad-w3 .ad-desc {
+.entry-w3 .entry-desc {
   -webkit-line-clamp: 4;
   margin-top: 6px;
 }
 
-.ad-w4 .ad-desc {
+.entry-w4 .entry-desc {
   -webkit-line-clamp: 5;
   margin-top: 7px;
 }
 
 /* Desktop 1.5×1 top-plate stacked mode for wide/landscape photos (DESIGN.md §4 & §5.2). */
-.ad-w3-stacked .ad-title {
+.entry-w3-stacked .entry-title {
   margin-top: 6px;
 }
 
-.ad-w3-stacked .ad-desc {
+.entry-w3-stacked .entry-desc {
   -webkit-line-clamp: 2;
   margin-top: 4px;
 }
 
-.ad-w3-stacked .ad-footer {
+.entry-w3-stacked .entry-footer {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
@@ -886,22 +886,22 @@ html[data-mode='dark'] .ad-card.pol-ink {
   padding-top: 6px;
 }
 
-.ad-w3-stacked .price-wrap {
+.entry-w3-stacked .price-wrap {
   min-width: 0;
 }
 
-.ad-w3-stacked .price-flanked {
+.entry-w3-stacked .price-flanked {
   flex: 1 1 auto;
   width: auto;
   padding-top: 0;
 }
 
-.ad-w3-stacked .ad-host-row {
+.entry-w3-stacked .entry-host-row {
   min-width: 0;
 }
 
-/* Tall vertical compositions: 1×1.5 (ad-h3) and 1×2 (ad-h4) */
-.ad-h3 .ad-title {
+/* Tall vertical compositions: 1×1.5 (entry-h3) and 1×2 (entry-h4) */
+.entry-h3 .entry-title {
   font-family: var(--f-body);
   font-weight: 700;
   font-size: 16px;
@@ -911,18 +911,18 @@ html[data-mode='dark'] .ad-card.pol-ink {
 }
 
 @media (min-width: 640px) {
-  .ad-h3 .ad-title {
+  .entry-h3 .entry-title {
     font-size: 17px;
   }
 }
 
-.ad-h3 .ad-desc {
+.entry-h3 .entry-desc {
   -webkit-line-clamp: 3;
   margin-top: 6px;
   text-align: center;
 }
 
-.ad-h4 .ad-title {
+.entry-h4 .entry-title {
   font-family: var(--f-display);
   font-weight: 700;
   font-size: 20px;
@@ -931,14 +931,14 @@ html[data-mode='dark'] .ad-card.pol-ink {
   margin: 2px 0 8px;
 }
 
-.ad-h4 .ad-desc {
+.entry-h4 .entry-desc {
   -webkit-line-clamp: 4;
   margin-top: 8px;
   text-align: center;
 }
 
 /* Typographic no-photo display ad */
-.ad-typo-body {
+.entry-typo-body {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -948,7 +948,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   padding: 4px 2px;
 }
 
-.ad-typo-ornament {
+.entry-typo-ornament {
   font-family: var(--f-mono);
   font-size: 12px;
   letter-spacing: 0.14em;
@@ -956,7 +956,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   margin-bottom: 5px;
 }
 
-.ad-typo-title {
+.entry-typo-title {
   font-family: var(--f-display);
   font-weight: 900;
   font-size: 20px;
@@ -969,25 +969,25 @@ html[data-mode='dark'] .ad-card.pol-ink {
 }
 
 @media (min-width: 640px) {
-  .ad-typo-title {
+  .entry-typo-title {
     font-size: 21px;
   }
 }
 
-.ad-typo-rule {
+.entry-typo-rule {
   width: 46%;
   margin: 7px auto;
   border-top: 2px solid var(--card-fg);
   padding-top: 2px;
 }
 
-.ad-typo-rule::after {
+.entry-typo-rule::after {
   content: '';
   display: block;
   border-top: 1px solid var(--card-fg);
 }
 
-.ad-typo-desc {
+.entry-typo-desc {
   font-style: italic;
   font-size: 12.5px;
   line-height: 1.35;
@@ -1000,7 +1000,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
 }
 
 /* Three vintage price callouts */
-.ad-footer {
+.entry-footer {
   flex-shrink: 0;
   margin-top: auto;
   padding-top: 7px;
@@ -1076,7 +1076,7 @@ html[data-mode='dark'] .ad-card.pol-ink {
   white-space: nowrap;
 }
 
-.ad-host-row {
+.entry-host-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1085,11 +1085,11 @@ html[data-mode='dark'] .ad-card.pol-ink {
   color: var(--card-fg2);
 }
 
-.ad-host-row-center {
+.entry-host-row-center {
   justify-content: center;
 }
 
-.ad-host-text {
+.entry-host-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1148,12 +1148,12 @@ html[data-mode='dark'] .ad-card.pol-ink {
 }
 
 /* DESIGN.md §5.6: keep paper backing exclusively on light-mode pol-ink cards so raw stamps never vanish on inverted ink. */
-html[data-mode='light'] .ad-card.pol-ink .card-stamp-backing {
+html[data-mode='light'] .entry-card.pol-ink .card-stamp-backing {
   background: var(--paper);
   padding: 3px;
 }
 
-html[data-mode='light'] .ad-card.pol-ink .card-stamp-backing.backing-mine {
+html[data-mode='light'] .entry-card.pol-ink .card-stamp-backing.backing-mine {
   box-shadow: 4px 4px 0 var(--vermilion);
 }
 
@@ -1182,7 +1182,7 @@ html[data-mode='light'] .ad-card.pol-ink .card-stamp-backing.backing-mine {
     --stamp-dx-scale: 1;
   }
 
-  html[data-mode='light'] .ad-card.pol-ink .card-stamp-backing {
+  html[data-mode='light'] .entry-card.pol-ink .card-stamp-backing {
     padding: 4px;
   }
 }
@@ -2063,40 +2063,40 @@ select.select-field::picker-icon {
     box-shadow: 2px 2px 0 var(--vermilion);
   }
 
-  .ad-card:hover {
+  .entry-card:hover {
     transform: translate(-2px, -2px);
     box-shadow: 3px 3px 0 var(--ink);
   }
 
-  html[data-mode='light'] .ad-card.pol-ink:hover {
+  html[data-mode='light'] .entry-card.pol-ink:hover {
     box-shadow: 3px 3px 0 var(--vermilion);
   }
 
-  .ad-card:hover .ad-title,
-  .ad-card:hover .ad-typo-title {
+  .entry-card:hover .entry-title,
+  .entry-card:hover .entry-typo-title {
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 2px;
   }
 
-  .ad-plate.has-photo .ad-plate-media {
+  .entry-plate.has-photo .entry-plate-media {
     filter: grayscale(1) contrast(1.05);
   }
 
-  .ad-card:hover .ad-plate.has-photo .ad-plate-media,
-  .ad-card:focus-within .ad-plate.has-photo .ad-plate-media {
+  .entry-card:hover .entry-plate.has-photo .entry-plate-media,
+  .entry-card:focus-within .entry-plate.has-photo .entry-plate-media {
     filter: none;
   }
 
-  .ad-card.taken:hover .ad-plate.has-photo .ad-plate-media,
-  .ad-card.taken:focus-within .ad-plate.has-photo .ad-plate-media {
+  .entry-card.taken:hover .entry-plate.has-photo .entry-plate-media,
+  .entry-card.taken:focus-within .entry-plate.has-photo .entry-plate-media {
     filter: grayscale(1) contrast(1.05);
   }
 }
 
 /* DESIGN.md §7: disable even the photo colorisation transition under reduced motion. */
 @media (prefers-reduced-motion: reduce) {
-  .ad-plate-media {
+  .entry-plate-media {
     transition: none;
   }
 }

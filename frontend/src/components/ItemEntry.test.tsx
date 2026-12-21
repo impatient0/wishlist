@@ -80,11 +80,11 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
       <ItemEntry placement={placement} locale="en" onSelect={() => {}} />,
     );
 
-    expect(html).toContain('ad-card ad-w3 ad-w3-split');
-    expect(html).not.toContain('ad-w3-stacked');
-    expect(html).toContain('class="ad-horiz-inner"');
-    expect(html).toContain('class="ad-horiz-media"');
-    expect(html).toContain('class="ad-horiz-copy"');
+    expect(html).toContain('entry-card entry-w3 entry-w3-split');
+    expect(html).not.toContain('entry-w3-stacked');
+    expect(html).toContain('class="entry-horiz-inner"');
+    expect(html).toContain('class="entry-horiz-media"');
+    expect(html).toContain('class="entry-horiz-copy"');
     expect(html).toContain('Hasselblad Focusing Screen');
     expect(html).toContain('Bright acute-matte replacement screen');
     expect(html).toContain(`${picked.host} ↗`);
@@ -108,13 +108,13 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
       <ItemEntry placement={noRibbonPlacement} locale="en" onSelect={() => {}} />,
     );
 
-    expect(noRibbonHtml).toContain('ad-card ad-w3 ad-w3-stacked');
-    expect(noRibbonHtml).not.toContain('ad-w3-split');
-    expect(noRibbonHtml).not.toContain('ad-horiz-inner');
-    expect(noRibbonHtml.indexOf('ad-kicker-row')).toBeLessThan(noRibbonHtml.indexOf('ad-plate'));
-    expect(noRibbonHtml.indexOf('ad-plate')).toBeLessThan(noRibbonHtml.indexOf('ad-title'));
-    expect(noRibbonHtml.indexOf('ad-title')).toBeLessThan(noRibbonHtml.indexOf('ad-desc'));
-    expect(noRibbonHtml.indexOf('ad-desc')).toBeLessThan(noRibbonHtml.indexOf('ad-footer'));
+    expect(noRibbonHtml).toContain('entry-card entry-w3 entry-w3-stacked');
+    expect(noRibbonHtml).not.toContain('entry-w3-split');
+    expect(noRibbonHtml).not.toContain('entry-horiz-inner');
+    expect(noRibbonHtml.indexOf('entry-kicker-row')).toBeLessThan(noRibbonHtml.indexOf('entry-plate'));
+    expect(noRibbonHtml.indexOf('entry-plate')).toBeLessThan(noRibbonHtml.indexOf('entry-title'));
+    expect(noRibbonHtml.indexOf('entry-title')).toBeLessThan(noRibbonHtml.indexOf('entry-desc'));
+    expect(noRibbonHtml.indexOf('entry-desc')).toBeLessThan(noRibbonHtml.indexOf('entry-footer'));
     expect(noRibbonHtml).toContain(`${noRibbonPicked.host} ↗`);
 
     const ribbonPicked = findItemWithRibbon(true);
@@ -134,8 +134,8 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
       <ItemEntry placement={ribbonPlacement} locale="en" onSelect={() => {}} />,
     );
 
-    expect(ribbonHtml).toContain('ad-ribbon-host');
-    expect(ribbonHtml).not.toContain('ad-host-row');
+    expect(ribbonHtml).toContain('entry-ribbon-host');
+    expect(ribbonHtml).not.toContain('entry-host-row');
     expect(ribbonHtml).toContain(ribbonPicked.host);
   });
 
@@ -162,9 +162,9 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
       <ItemEntry placement={placement} locale="en" onSelect={() => {}} />,
     );
 
-    expect(html).toContain('ad-w3-stacked');
+    expect(html).toContain('entry-w3-stacked');
     expect(html).toContain('taken');
-    expect(html).not.toContain('class="ad-desc"');
+    expect(html).not.toContain('class="entry-desc"');
     expect(html).toContain('card-stamp-wrap');
     expect(html).toContain('stamp-card');
     expect(html).not.toContain('plate-stamp-backing');
@@ -238,7 +238,7 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
 });
 
 describe('ItemEntry photo framing and matte isolation (DESIGN.md §5.4)', () => {
-  it('wraps uniform-BG mismatched photos in .ad-plate-media.is-contain with inline matte colour and keeps stamp outside', () => {
+  it('wraps uniform-BG mismatched photos in .entry-plate-media.is-contain with inline matte colour and keeps stamp outside', () => {
     const item = makeItem({
       id: 'matte-cutout-item',
       reservationStatus: 'reserved_by_me',
@@ -270,12 +270,12 @@ describe('ItemEntry photo framing and matte isolation (DESIGN.md §5.4)', () => 
       <ItemEntry placement={placement} locale="en" onSelect={() => {}} />,
     );
 
-    expect(html).toContain('class="ad-plate-media is-contain"');
+    expect(html).toContain('class="entry-plate-media is-contain"');
     expect(html).toContain(`background-color:${TEST_MATTE_CREAM}`);
     expect(html).toContain('object-position:50% 50%');
 
-    // .card-stamp-wrap must be rendered as a card-level sibling after closing </button> of .ad-hit.
-    const mediaStart = html.indexOf('class="ad-plate-media is-contain"');
+    // .card-stamp-wrap must be rendered as a card-level sibling after closing </button> of .entry-hit.
+    const mediaStart = html.indexOf('class="entry-plate-media is-contain"');
     const hitClose = html.indexOf('</button>', mediaStart);
     const stampStart = html.indexOf('class="card-stamp-wrap"');
     expect(mediaStart).toBeGreaterThan(-1);
@@ -316,7 +316,7 @@ describe('ItemEntry photo framing and matte isolation (DESIGN.md §5.4)', () => 
       <ItemEntry placement={placement} locale="en" onSelect={() => {}} />,
     );
 
-    expect(html).toContain('class="ad-plate-media"');
+    expect(html).toContain('class="entry-plate-media"');
     expect(html).not.toContain('is-contain');
     expect(html).not.toContain('background-color:');
     expect(html).toContain(`object-position:${framing.objectPosition}`);
@@ -355,12 +355,12 @@ describe('ItemEntry photo framing and matte isolation (DESIGN.md §5.4)', () => 
       <ItemEntry placement={placement} locale="en" onSelect={() => {}} />,
     );
 
-    expect(html).toContain('class="ad-plate-media"');
+    expect(html).toContain('class="entry-plate-media"');
     expect(html).not.toContain('is-contain');
     expect(html).not.toContain('background-color:');
     expect(html).toContain(`object-position:${framing.objectPosition}`);
 
-    const mediaStart = html.indexOf('class="ad-plate-media"');
+    const mediaStart = html.indexOf('class="entry-plate-media"');
     const hitClose = html.indexOf('</button>', mediaStart);
     const stampStart = html.indexOf('class="card-stamp-wrap"');
     expect(stampStart).toBeGreaterThan(hitClose);

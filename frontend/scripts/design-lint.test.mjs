@@ -181,4 +181,19 @@ describe('design-lint rules (DESIGN.md §10)', () => {
     assert.deepEqual(lintFile('src/lib/format.test.ts', "extractSafeShopLink('https://example.com/item?id=1');"), []);
     assert.deepEqual(lintFile('src/fonts.css', "src: url('@fontsource/pt-serif/files/pt-serif-latin-400-normal.woff2');"), []);
   });
+
+  it('rejects ad-* CSS classes that trigger ad-blocker cosmetic filters while allowing neutral suffixes and prefixes', () => {
+    assert.equal(hasRule(lintFile('src/A.css', '.ad-card { display: flex; }'), 'forbidden-adblock-class'), true);
+    assert.equal(hasRule(lintFile('src/A.css', 'html .entry-card.ad-w3 { padding: 0; }'), 'forbidden-adblock-class'), true);
+    assert.equal(hasRule(lintFile('src/A.tsx', '<article className="ad-card entry-w3" />'), 'forbidden-adblock-class'), true);
+    assert.equal(hasRule(lintFile('src/A.tsx', '<div className={`ad-plate ${ok ? "has-photo" : ""}`} />'), 'forbidden-adblock-class'), true);
+    assert.equal(hasRule(lintFile('src/A.tsx', "const cardClass = ['ad-card', 'entry-w3'].join(' ');"), 'forbidden-adblock-class'), true);
+    assert.equal(hasRule(lintFile('index.html', '<div class="ad-grid-packed"></div>'), 'forbidden-adblock-class'), true);
+
+    assert.deepEqual(lintFile('src/A.css', '.entry-card { display: flex; } .masthead-title {} .slip-head-row {}'), []);
+    assert.deepEqual(lintFile('src/A.css', '/* .ad-card comment */ .entry-card::after { content: ".ad-card"; }'), []);
+    assert.deepEqual(lintFile('src/A.tsx', '<article className="entry-card masthead-title slip-head-row" />'), []);
+    assert.deepEqual(lintFile('src/A.tsx', "const cardClass = ['entry-card', 'entry-w3'].join(' ');"), []);
+    assert.deepEqual(lintFile('src/lib/test.ts', "const id = 'ad-1';"), []);
+  });
 });
