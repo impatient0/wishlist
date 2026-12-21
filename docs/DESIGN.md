@@ -4,9 +4,9 @@ description: Visual design system — broadsheet/planner direction, colour and t
 
 # Design System: "Broadsheet & Planner"
 
-Status: **Accepted** — approved by the user in Slice 9 under `.rig/rules/ui-change-gate.md`.
+Status: **Accepted** — approved by the user under `.rig/rules/ui-change-gate.md`.
 Frontend packaging and runtime decisions live in [ADR 0007](adr/0007-frontend-packaging.md);
-this document is the normative visual reference that Slice 10 (`/v/:slug`) and Slice 11 (`/admin`) implement.
+this document is the normative visual reference for the root (`/`), public share (`/v/:slug`), and owner admin (`/admin`) surfaces.
 
 ## 1. Direction
 
@@ -286,8 +286,7 @@ It renders no data, no view names, and no link to `/admin` ([ADR 0004](adr/0004-
 These checks keep autonomous slices from drifting back to generic SaaS defaults:
 
 - The Tailwind theme **replaces** (does not extend) `colors` with the tokens above, sets every `borderRadius` key to `0`, and replaces `boxShadow` with only `hard-2`, `hard-3`, and `hard-6` offsets.
-- A frontend lint script fails on any `rounded-*`, `shadow-sm|md|lg|xl|2xl|inner`, `blur-*`, `backdrop-blur-*`, `bg-gradient-*`, raw hex colours outside the token stylesheet, or emoji in source.
-- Slice 10 adds this script to the frontend verification gate.
+- A frontend lint script (`frontend/scripts/design-lint.mjs`, run via `npm run lint:design` in the frontend verification gate and CI) fails on any `rounded-*`, `shadow-sm|md|lg|xl|2xl|inner`, `blur-*`, `backdrop-blur-*`, `bg-gradient-*`, raw hex colours outside the token stylesheet, or emoji in source.
 
 ## Rejected Alternatives
 

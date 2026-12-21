@@ -172,7 +172,6 @@ Personal single-owner wishlist web app with dynamic/manual shareable views, mult
   `npm run typecheck`
 - **Backend gate (`src/`, `tests/`, `scripts/`, root configs):**
   `npm run typecheck && npm test` (typechecks `src/` and `tests/`, builds TypeScript, copies SQL migrations, and runs `node --test`).
-  In the main `architect` session, redirect verbose test output to a scratch log (`npm test > /tmp/wishlist-test.log 2>&1; echo "exit=$?"; tail -20 /tmp/wishlist-test.log`).
 - **Frontend gate (`frontend/`):**
   Run inside `frontend/`:
   `npm run typecheck && npm test && npm run lint:design && npm run build` (strict TypeScript check, Vitest unit tests, Broadsheet & Planner design lint, and Vite production build into `frontend/dist/`).
@@ -196,5 +195,5 @@ Personal single-owner wishlist web app with dynamic/manual shareable views, mult
 - **Deterministic tests:**
   Tests must use in-memory or temporary SQLite databases, Fastify `app.inject()`, an injected fixed `Clock`, and an injected stub FX fetcher — never live network calls, real wall-clock dependencies, or bound TCP ports.
 - **Accepted ADRs govern contracts:**
-  Workers may implement only contracts explicitly documented in [ADR 0002](docs/adr/0002-stack-and-module-architecture.md) through [ADR 0006](docs/adr/0006-api-contract.md);
-  any schema, wire route, or security-boundary change outside those ADRs requires stopping for human approval per `.rig/rules/contract-change-gate.md`.
+  Workers may implement only contracts explicitly documented in [ADR 0002](docs/adr/0002-stack-and-module-architecture.md) through [ADR 0008](docs/adr/0008-automated-ssh-deployment.md);
+  any schema, wire route, deployment-descriptor, or security-boundary change outside those ADRs requires stopping for human approval per `.rig/rules/contract-change-gate.md`.

@@ -4,7 +4,7 @@ description: Actionability-tiered queue of unlanded implementation slices, gated
 
 # Backlog
 
-<!-- last-doc-audit: 2026-12-20 commit=d48a526 -->
+<!-- last-doc-audit: 2026-12-21 commit=5b9bdbc -->
 <!-- last-code-audit: YYYY-MM-DD commit=0000000 -->
 <!-- Authoring rule: Keep this file strictly for concrete, slice-level work items (directional multi-milestone epics belong in an optional roadmap.md under docs/ and enter this backlog only after grounding via /ground). Check docs/adr/ for prior rejections and verify against live code (using a read-only utility research subagent if outside current session context) before inserting any item directly into its actionability tier below. -->
 
