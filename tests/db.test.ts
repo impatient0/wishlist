@@ -28,7 +28,11 @@ describe('database and migrations', () => {
     const db = openDatabase(':memory:');
     try {
       const firstRun = runMigrations(db, { clock: fixedClock });
-      assert.deepEqual(firstRun, ['001_initial_schema.sql', '002_item_image_dimensions.sql']);
+      assert.deepEqual(firstRun, [
+        '001_initial_schema.sql',
+        '002_item_image_dimensions.sql',
+        '003_item_image_analysis.sql',
+      ]);
 
       const secondRun = runMigrations(db, { clock: () => new Date('2027-01-01T00:00:00.000Z') });
       assert.deepEqual(secondRun, []);
@@ -37,6 +41,7 @@ describe('database and migrations', () => {
       assert.deepEqual(tracked, [
         { version: '001_initial_schema.sql', applied_at: FIXED_TIME.toISOString() },
         { version: '002_item_image_dimensions.sql', applied_at: FIXED_TIME.toISOString() },
+        { version: '003_item_image_analysis.sql', applied_at: FIXED_TIME.toISOString() },
       ]);
 
       const tables = (
@@ -164,6 +169,55 @@ describe('database and migrations', () => {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run('item-bad-8', 'Book', 'upload', 'abc.png', 100, -5, now, now),
+      );
+      // Image analysis framing CHECK constraints (003_item_image_analysis.sql).
+      assert.throws(() =>
+        db
+          .prepare(
+            `INSERT INTO items (id, name, image_kind, image_value, image_bg_color, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run('item-bad-9', 'Book', 'upload', 'abc.png', 'FFFFFF', now, now),
+      );
+      assert.throws(() =>
+        db
+          .prepare(
+            `INSERT INTO items (id, name, image_kind, image_value, image_bg_color, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run('item-bad-10', 'Book', 'upload', 'abc.png', '#FFF', now, now),
+      );
+      assert.throws(() =>
+        db
+          .prepare(
+            `INSERT INTO items (id, name, image_kind, image_value, image_content_left, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run('item-bad-11', 'Book', 'upload', 'abc.png', 1, now, now),
+      );
+      assert.throws(() =>
+        db
+          .prepare(
+            `INSERT INTO items (id, name, image_kind, image_value, image_content_top, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run('item-bad-12', 'Book', 'upload', 'abc.png', -0.1, now, now),
+      );
+      assert.throws(() =>
+        db
+          .prepare(
+            `INSERT INTO items (id, name, image_kind, image_value, image_content_right, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run('item-bad-13', 'Book', 'upload', 'abc.png', 0, now, now),
+      );
+      assert.throws(() =>
+        db
+          .prepare(
+            `INSERT INTO items (id, name, image_kind, image_value, image_content_bottom, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run('item-bad-14', 'Book', 'upload', 'abc.png', 1.1, now, now),
       );
 
       // Manual view must not have price filters.

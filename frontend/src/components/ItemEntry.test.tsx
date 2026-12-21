@@ -13,7 +13,14 @@ function makeItem(overrides: Partial<PublicItemDto> = {}): PublicItemDto {
     price: { amount: 14500, currency: 'RUB' },
     convertedPrice: null,
     tags: ['фото'],
-    image: { kind: 'upload', url: '/uploads/screen.png', width: 1800, height: 900 },
+    image: {
+      kind: 'upload',
+      url: '/uploads/screen.png',
+      width: 1800,
+      height: 900,
+      bgColor: null,
+      contentBox: null,
+    },
     reservationStatus: 'available',
     ...overrides,
   };
@@ -33,7 +40,14 @@ describe('ItemEntry 3x2 dual-mode rendering (DESIGN.md §4 & §5.2)', () => {
   it('renders desktop 3x2 horizontal split layout for portrait photos', () => {
     const item = makeItem({
       id: findItemIdWithRibbon(false),
-      image: { kind: 'upload', url: '/uploads/portrait.png', width: 600, height: 1000 },
+      image: {
+        kind: 'upload',
+        url: '/uploads/portrait.png',
+        width: 600,
+        height: 1000,
+        bgColor: null,
+        contentBox: null,
+      },
     });
     const placement: PlacedAd = {
       item,

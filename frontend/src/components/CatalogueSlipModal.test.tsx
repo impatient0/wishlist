@@ -14,7 +14,14 @@ function makePublicItem(overrides: Partial<PublicItemDto> = {}): PublicItemDto {
     price: { amount: 18500, currency: 'RUB' },
     convertedPrice: null,
     tags: ['техника', 'стол'],
-    image: { kind: 'upload', url: '/uploads/kb.png', width: 1800, height: 900 },
+    image: {
+      kind: 'upload',
+      url: '/uploads/kb.png',
+      width: 1800,
+      height: 900,
+      bgColor: null,
+      contentBox: null,
+    },
     reservationStatus: 'available',
     ...overrides,
   };

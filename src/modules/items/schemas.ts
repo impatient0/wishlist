@@ -7,11 +7,22 @@ export interface MoneyDto {
   currency: string;
 }
 
+export const HEX_COLOR_PATTERN = /^#[0-9A-F]{6}$/;
+
+export interface ImageContentBoxDto {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface ItemImageDto {
   kind: 'upload' | 'url';
   url: string;
   width: number | null;
   height: number | null;
+  bgColor: string | null;
+  contentBox: ImageContentBoxDto | null;
 }
 
 // AdminItem wire DTO — NEVER includes reservation status or visitor data (ADR 0004).
@@ -71,16 +82,31 @@ export const moneySchema = {
   },
 } as const;
 
-// ADR 0003 & ADR 0006: width and height are nullable positive integers persisted on local uploads.
+// ADR 0003 & ADR 0006: normalized [0, 1] framing box in EXIF-oriented display space.
+export const imageContentBoxSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['left', 'top', 'right', 'bottom'],
+  properties: {
+    left: { type: 'number', minimum: 0, exclusiveMaximum: 1 },
+    top: { type: 'number', minimum: 0, exclusiveMaximum: 1 },
+    right: { type: 'number', exclusiveMinimum: 0, maximum: 1 },
+    bottom: { type: 'number', exclusiveMinimum: 0, maximum: 1 },
+  },
+} as const;
+
+// ADR 0003 & ADR 0006: width/height are nullable positive integers; bgColor/contentBox are nullable framing metadata persisted on local uploads.
 export const itemImageSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['kind', 'url', 'width', 'height'],
+  required: ['kind', 'url', 'width', 'height', 'bgColor', 'contentBox'],
   properties: {
     kind: { type: 'string', enum: ['upload', 'url'] },
     url: { type: 'string', minLength: 1 },
     width: { type: ['integer', 'null'], minimum: 1 },
     height: { type: ['integer', 'null'], minimum: 1 },
+    bgColor: { type: ['string', 'null'], pattern: HEX_COLOR_PATTERN.source },
+    contentBox: { anyOf: [imageContentBoxSchema, { type: 'null' }] },
   },
 } as const;
 
