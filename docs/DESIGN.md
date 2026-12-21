@@ -206,12 +206,11 @@ Construction:
   once a visitor session exists it reads «✂ Мой код» / "✂ My code" with a 3px `--vermilion` corner bar.
   Clicking it opens the recovery modal.
 - **Tear-off recovery sticker (first reservation):**
-  shown once after a visitor's first reservation returns `recoveryCode` ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)), placed between the masthead and the tabs:
-  - `--paper-sunk` stock, 1px `--ink` border, `box-shadow: 2px 2px 0 var(--ink)` (the only non-button hard offset besides modals).
-  - Top edge is a **perforation**:
-    a row of 6px holes (radial-gradient punched to `--paper`) along a dashed rule, with a `✂` glyph at its left end.
-  - Content: a labels-style heading, a one-sentence explanation, the code in JetBrains Mono 700 at 20px (`XXXX-XXXX-XXXX-XXXX`, selectable), then «Скопировать код» (primary) and «Скопировать ссылку» (secondary, copies `/v/<slug>#recover=<code>`).
-  - Dismiss control «Оторвать» / "Tear off" removes it instantly;
+  shown once after a visitor's first reservation returns `recoveryCode` ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)) as a non-blocking `position: fixed` top-pinned overlay (full-width top inset on mobile, shrink-wrapped top-right on `>= 640px`, zero layout shift and no backdrop lock, layered below modals and toasts):
+  - `--paper-sunk` stock, 1px `--ink` border, hard `box-shadow: 3px 3px 0 var(--ink)` on the floating slip (`2px 2px 0 var(--ink)` on inline `.sticker` boxes).
+  - Top header strip shows the labels-style prompt («Код для другого браузера» / "Code for another browser") on the left and a right-pointing over/under crossed-blade inline SVG scissors dismiss button (`aria-label` «Оторвать» / "Tear off") on the right, separated from the body by an uninterrupted **perforation** (a row of 6px holes punched via radial-gradient to `--paper` along a dashed rule).
+  - Compact body row: the code in JetBrains Mono 700 at 15px (`XXXX-XXXX-XXXX-XXXX`, selectable, `whitespace-nowrap`), a primary icon-only copy button with a monochrome two-overlapping-rectangles inline SVG (`aria-label` «Скопировать код» / "Copy code"), and a secondary «Ссылка» / "Link" button (`aria-label` «Скопировать ссылку» / "Copy link", copies `/v/<slug>#recover=<code>`).
+  - Dismissing via the scissors button removes it instantly;
     the code stays reachable later via the masthead ticket stub.
 
 ### 5.8 Index Tabs, Wrapping Rubric Strip & Ruled Currency Strip
