@@ -70,7 +70,7 @@ function renderPriceCallout(
 
 // DESIGN.md §5.2, §5.4 & §5.6: modular vintage broadsheet display-ad card opening the Catalogue Slip modal.
 export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
-  const { item, x, y, w, h, layoutVariant } = placement;
+  const { item, x, y, w, h, layoutVariant, framing } = placement;
   const dict = getDictionary(locale);
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
 
@@ -127,16 +127,26 @@ export function ItemEntry({ placement, locale, onSelect }: ItemEntryProps) {
     </div>
   );
 
+  const matteColor = showPhotoImg && framing.fit === 'contain' ? framing.matteColor : null;
+
+  // DESIGN.md §5.4: apply hover/taken greyscale filter on .ad-plate-media so contain matte tracks the photo
+  // seamlessly while .plate-stamp-wrap remains an unfiltered sibling preserving vivid vermilion stamps.
   const photoPlate = (
     <div className={`ad-plate ${showPhotoImg ? 'has-photo' : ''}`}>
       {showPhotoImg ? (
-        <img
-          src={imageUrl}
-          alt={item.name}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setBrokenUrl(imageUrl)}
-        />
+        <div
+          className={matteColor !== null ? 'ad-plate-media is-contain' : 'ad-plate-media'}
+          style={matteColor !== null ? { backgroundColor: matteColor } : undefined}
+        >
+          <img
+            src={imageUrl}
+            alt={item.name}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            style={{ objectPosition: framing.objectPosition }}
+            onError={() => setBrokenUrl(imageUrl)}
+          />
+        </div>
       ) : (
         <PlaceholderPlate locale={locale} />
       )}

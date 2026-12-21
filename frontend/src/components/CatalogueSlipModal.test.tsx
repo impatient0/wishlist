@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { PublicItemDto } from '../lib/api';
-import type { PlacedAd } from '../lib/broadsheetPacker';
+import { computePhotoFraming, type PlacedAd } from '../lib/broadsheetPacker';
 import { CatalogueSlipModal } from './CatalogueSlipModal';
 import { ItemEntry } from './ItemEntry';
 
@@ -38,6 +38,7 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
       w: 4,
       h: 2,
       layoutVariant: 'split',
+      framing: computePhotoFraming(item, 4, 4, 2, 'split'),
     };
 
     const html = renderToStaticMarkup(
@@ -68,6 +69,7 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
       w: 2,
       h: 2,
       layoutVariant: 'stacked',
+      framing: computePhotoFraming(item, 4, 2, 2, 'stacked'),
     };
 
     const html = renderToStaticMarkup(
