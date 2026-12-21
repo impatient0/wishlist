@@ -10,6 +10,7 @@ import {
   AppError,
   ERROR_STATUS_CODES,
   ItemReservedError,
+  MethodNotAllowedError,
   type ErrorCode,
 } from '../src/lib/errors.js';
 import { buildServer } from '../src/server.js';
@@ -247,6 +248,7 @@ describe('server shell and error handling', () => {
       'UNAUTHORIZED',
       'FORBIDDEN',
       'NOT_FOUND',
+      'METHOD_NOT_ALLOWED',
       'VALIDATION_ERROR',
       'ITEM_RESERVED',
       'ALREADY_RESERVED',
@@ -264,6 +266,12 @@ describe('server shell and error handling', () => {
     assert.equal(err.statusCode, 503);
     assert.deepEqual(err.toResponseBody(), {
       error: { code: 'FX_UNAVAILABLE', message: 'Rates missing' },
+    });
+
+    const methodErr = new MethodNotAllowedError('Use POST');
+    assert.equal(methodErr.statusCode, 405);
+    assert.deepEqual(methodErr.toResponseBody(), {
+      error: { code: 'METHOD_NOT_ALLOWED', message: 'Use POST' },
     });
   });
 });

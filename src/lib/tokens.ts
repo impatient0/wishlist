@@ -5,7 +5,7 @@ const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const RECOVERY_CODE_LENGTH = 16;
 const RECOVERY_GROUP_SIZE = 4;
 const HEX_PATTERN = /^[0-9a-fA-F]+$/;
-const SHA256_HEX_PATTERN = /^[0-9a-fA-F]{64}$/;
+export const SHA256_HEX_PATTERN = /^[0-9a-fA-F]{64}$/;
 
 export function generateToken(byteLength = 32): string {
   if (!Number.isInteger(byteLength) || byteLength < 1) {

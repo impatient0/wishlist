@@ -3,6 +3,7 @@ export const ERROR_STATUS_CODES = {
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
+  METHOD_NOT_ALLOWED: 405,
   VALIDATION_ERROR: 400,
   ITEM_RESERVED: 409,
   ALREADY_RESERVED: 409,
@@ -60,6 +61,12 @@ export class ForbiddenError extends AppError {
 export class NotFoundError extends AppError {
   constructor(message = 'Resource not found') {
     super('NOT_FOUND', message);
+  }
+}
+
+export class MethodNotAllowedError extends AppError {
+  constructor(message = 'Method not allowed') {
+    super('METHOD_NOT_ALLOWED', message);
   }
 }
 

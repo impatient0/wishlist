@@ -123,7 +123,10 @@ function mapRow(row: ItemRow, tags: string[]): ItemRecord {
 
 // Parameterized SQL repository for items and item_tags (ADRs 0002, 0003 & 0004).
 export class ItemsRepository {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly isItemReserved: (itemId: string) => boolean,
+  ) {}
 
   list(filters: ListItemsFilters): ItemRecord[] {
     const conditions: string[] = [];
@@ -388,7 +391,7 @@ export class ItemsRepository {
     return tx();
   }
 
-  // ADR 0004: check reservations inside BEGIN IMMEDIATE; refuse deletion unless force === true.
+  // ADRs 0002 & 0004: check reservations via injected predicate inside BEGIN IMMEDIATE; refuse deletion unless force === true.
   deleteById(id: string, options: { force: boolean }): DeletedItemRecord {
     const tx = this.db.transaction((): DeletedItemRecord => {
       const existing = this.db
@@ -399,13 +402,8 @@ export class ItemsRepository {
         throw new NotFoundError('Item not found');
       }
 
-      if (!options.force) {
-        const reserved = this.db
-          .prepare(`SELECT 1 AS reserved FROM reservations WHERE item_id = ?`)
-          .get(id) as { reserved: number } | undefined;
-        if (reserved !== undefined) {
-          throw new ItemReservedError();
-        }
+      if (!options.force && this.isItemReserved(id)) {
+        throw new ItemReservedError();
       }
 
       this.db.prepare(`DELETE FROM items WHERE id = ?`).run(id);

@@ -1,4 +1,5 @@
 import type { FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
+import { parseExactOrigin } from '../../config.js';
 import { ForbiddenError, UnauthorizedError } from '../../lib/errors.js';
 import { OWNER_SESSION_COOKIE_NAME, type AuthMethod, type AuthService } from './service.js';
 
@@ -11,21 +12,6 @@ declare module 'fastify' {
 
   interface FastifyInstance {
     requireOwnerAuth: preHandlerAsyncHookHandler;
-  }
-}
-
-export function parseExactOrigin(raw: string): string | null {
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      return null;
-    }
-    if (url.pathname !== '/' || url.search !== '' || url.hash !== '') {
-      return null;
-    }
-    return url.origin;
-  } catch {
-    return null;
   }
 }
 

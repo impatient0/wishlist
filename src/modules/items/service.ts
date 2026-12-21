@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Clock } from '../../lib/clock.js';
 import { NotFoundError, ValidationError } from '../../lib/errors.js';
-import { deleteUploadedImage, saveUploadedImage } from './images.js';
+import {
+  deleteUploadedImage,
+  readUploadedImage,
+  saveUploadedImage,
+  type StoredImageFile,
+} from './images.js';
 import type { ItemRecord, ItemsRepository } from './repository.js';
 export type { ItemRecord } from './repository.js';
 import type {
@@ -277,6 +282,10 @@ export class ItemsService {
       await deleteUploadedImage(this.uploadsDir, deleted.imageValue);
     }
     return { deleted: true, id: deleted.id };
+  }
+
+  readItemImage(filename: string): Promise<StoredImageFile> {
+    return readUploadedImage(this.uploadsDir, filename);
   }
 
   async uploadItemImage(id: string, data: Buffer): Promise<AdminItemDto> {

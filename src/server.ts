@@ -123,17 +123,19 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   });
   app.decorate('fxService', fxService);
 
+  const reservationsRepository = new ReservationsRepository(options.db);
+  const reservationStatusResolver = createReservationStatusResolver(reservationsRepository);
+
   const uploadsDir = path.join(config.dataDir, 'uploads');
-  const itemsRepository = new ItemsRepository(options.db);
+  const itemsRepository = new ItemsRepository(options.db, (itemId) =>
+    reservationsRepository.isItemReserved(itemId),
+  );
   const itemsService = new ItemsService({
     repository: itemsRepository,
     clock,
     uploadsDir,
   });
   app.decorate('itemsService', itemsService);
-
-  const reservationsRepository = new ReservationsRepository(options.db);
-  const reservationStatusResolver = createReservationStatusResolver(reservationsRepository);
 
   const viewsRepository = new ViewsRepository(options.db);
   const viewsService = new ViewsService({
@@ -270,7 +272,6 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   await app.register(registerItemRoutes, {
     itemsService,
-    uploadsDir,
   });
 
   await app.register(registerViewRoutes, {

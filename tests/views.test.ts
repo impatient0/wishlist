@@ -13,6 +13,7 @@ import { FxRepository } from '../src/modules/fx/repository.js';
 import { FxService } from '../src/modules/fx/service.js';
 import { ItemsRepository } from '../src/modules/items/repository.js';
 import { ItemsService } from '../src/modules/items/service.js';
+import { ReservationsRepository } from '../src/modules/reservations/repository.js';
 import { ViewsRepository } from '../src/modules/views/repository.js';
 import type { PublicItemDto, ViewConfigDto } from '../src/modules/views/schemas.js';
 import { ViewsService, type ReservationStatusResolver } from '../src/modules/views/service.js';
@@ -922,8 +923,11 @@ describe('saved views CRUD, evaluation, and public read', () => {
   });
 
   it('projects visitor-scoped reservation status through the injected ReservationStatusResolver seam', () => {
+    const reservationsRepository = new ReservationsRepository(db);
     const itemsService = new ItemsService({
-      repository: new ItemsRepository(db),
+      repository: new ItemsRepository(db, (itemId) =>
+        reservationsRepository.isItemReserved(itemId),
+      ),
       clock: clock.now,
       uploadsDir: path.join(tempDir, 'uploads'),
     });

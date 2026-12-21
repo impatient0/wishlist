@@ -1,6 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { UnsupportedMediaTypeError, ValidationError } from '../../lib/errors.js';
-import { readUploadedImage } from './images.js';
 import {
   createItemBodySchema,
   deleteItemQuerySchema,
@@ -25,12 +24,11 @@ declare module 'fastify' {
 
 export interface ItemRoutesOptions {
   itemsService: ItemsService;
-  uploadsDir: string;
 }
 
 // Admin item CRUD, local image uploads, and public image serving routes (ADRs 0003, 0004 & 0006).
 export const registerItemRoutes: FastifyPluginAsync<ItemRoutesOptions> = async (app, options) => {
-  const { itemsService, uploadsDir } = options;
+  const { itemsService } = options;
 
   app.get<{ Querystring: ListItemsQuery }>(
     '/api/admin/items',
@@ -211,7 +209,7 @@ export const registerItemRoutes: FastifyPluginAsync<ItemRoutesOptions> = async (
 
   // ADR 0003 & ADR 0006: public image serving with strict filename check and anti-sniff/cache headers.
   app.get<{ Params: { filename: string } }>('/uploads/:filename', async (request, reply) => {
-    const file = await readUploadedImage(uploadsDir, request.params.filename);
+    const file = await itemsService.readItemImage(request.params.filename);
     reply.header('Content-Type', file.contentType);
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Cache-Control', 'public, max-age=31536000, immutable');

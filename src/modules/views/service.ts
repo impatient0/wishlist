@@ -34,7 +34,7 @@ export interface ReservationProjection {
   statusesByItemId: Map<string, ReservationStatus>;
 }
 
-// Pluggable projection boundary wired by Slice 6 for visitor-scoped reservation state (ADRs 0004 & 0006).
+// Pluggable projection boundary wired in server.ts for visitor-scoped reservation state (ADRs 0004 & 0006).
 export interface ReservationStatusResolver {
   resolveForItems(
     itemIds: readonly string[],
@@ -344,7 +344,7 @@ export class ViewsService {
     };
   }
 
-  // Used by Slice 6 reservation endpoints to authorize item membership in a target view slug (ADR 0004).
+  // Used by reservation endpoints to authorize item membership in a target view slug (ADR 0004).
   isItemVisibleInView(slug: string, itemId: string): boolean {
     const view = this.repository.findBySlug(slug);
     if (view === null) {

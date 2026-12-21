@@ -6,10 +6,12 @@ import { afterEach, before, beforeEach, describe, it } from 'node:test';
 import { loadConfig, type AppConfig } from '../src/config.js';
 import { openDatabase } from '../src/db/database.js';
 import { runMigrations } from '../src/db/migrate.js';
+import { ItemReservedError } from '../src/lib/errors.js';
 import { hashPassword } from '../src/lib/password.js';
 import { sha256Hex } from '../src/lib/tokens.js';
 import { OWNER_SESSION_COOKIE_NAME } from '../src/modules/auth/service.js';
 import { MAX_IMAGE_BYTES, UPLOAD_FILENAME_PATTERN } from '../src/modules/items/images.js';
+import { ItemsRepository } from '../src/modules/items/repository.js';
 import { buildServer } from '../src/server.js';
 
 const TEST_PASSWORD = 'correct-horse-battery-staple';
@@ -884,5 +886,35 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
     });
     assert.equal(unreservedDel.statusCode, 200);
     assert.deepEqual(unreservedDel.json(), { deleted: true, id: unreserved.id });
+  });
+
+  it('evaluates isItemReserved predicate inside BEGIN IMMEDIATE during ItemsRepository.deleteById', async () => {
+    const item = await createItem({ name: 'Atomicity Check' });
+    const id = String(item.id);
+
+    const calls: Array<{ itemId: string; inTransaction: boolean }> = [];
+    let reserved = true;
+    const repo = new ItemsRepository(db, (itemId) => {
+      calls.push({ itemId, inTransaction: db.inTransaction });
+      return reserved;
+    });
+
+    assert.throws(() => repo.deleteById(id, { force: false }), ItemReservedError);
+    assert.deepEqual(calls, [{ itemId: id, inTransaction: true }]);
+    assert.ok(repo.findById(id) !== null);
+
+    // force: true bypasses the predicate and deletes the item.
+    calls.length = 0;
+    const deleted = repo.deleteById(id, { force: true });
+    assert.equal(deleted.id, id);
+    assert.deepEqual(calls, []);
+    assert.equal(repo.findById(id), null);
+
+    // When predicate returns false, non-forced delete succeeds inside transaction.
+    const second = await createItem({ name: 'Unreserved Check' });
+    reserved = false;
+    repo.deleteById(String(second.id), { force: false });
+    assert.deepEqual(calls, [{ itemId: String(second.id), inTransaction: true }]);
+    assert.equal(repo.findById(String(second.id)), null);
   });
 });

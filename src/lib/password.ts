@@ -31,11 +31,7 @@ export function isValidPasswordHash(storedHash: string): boolean {
   if (!saltHex || !derivedHex) {
     return false;
   }
-  return (
-    saltHex.length >= SALT_LENGTH * 2 &&
-    saltHex.length % 2 === 0 &&
-    derivedHex.length === KEY_LENGTH * 2
-  );
+  return saltHex.length === SALT_LENGTH * 2 && derivedHex.length === KEY_LENGTH * 2;
 }
 
 export async function hashPassword(password: string): Promise<string> {
