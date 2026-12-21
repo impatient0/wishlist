@@ -68,17 +68,25 @@ describe('server shell and error handling', () => {
       assert.equal(adminRoot.statusCode, 200);
       assert.match(String(adminRoot.headers['content-type']), /^text\/html\b/);
       assert.equal(adminRoot.headers['cache-control'], 'no-cache');
+      assert.equal(adminRoot.headers['referrer-policy'], 'same-origin');
       assert.equal(adminRoot.body, STUB_INDEX_HTML);
+
+      const adminQuery = await app.inject({ method: 'GET', url: '/admin?tab=views' });
+      assert.equal(adminQuery.statusCode, 200);
+      assert.equal(adminQuery.headers['referrer-policy'], 'same-origin');
+      assert.equal(adminQuery.body, STUB_INDEX_HTML);
 
       const adminNested = await app.inject({ method: 'GET', url: '/admin/views/123' });
       assert.equal(adminNested.statusCode, 200);
       assert.match(String(adminNested.headers['content-type']), /^text\/html\b/);
       assert.equal(adminNested.headers['cache-control'], 'no-cache');
+      assert.equal(adminNested.headers['referrer-policy'], 'same-origin');
       assert.equal(adminNested.body, STUB_INDEX_HTML);
 
       const asset = await app.inject({ method: 'GET', url: '/assets/index-abc123.js' });
       assert.equal(asset.statusCode, 200);
       assert.equal(asset.headers['cache-control'], 'public, max-age=31536000, immutable');
+      assert.equal(asset.headers['referrer-policy'], undefined);
       assert.equal(asset.body, STUB_ASSET_JS);
     } finally {
       await app.close();
@@ -102,16 +110,26 @@ describe('server shell and error handling', () => {
         });
       }
 
-      const nestedView = await app.inject({ method: 'GET', url: '/v/slug/extra' });
-      assert.equal(nestedView.statusCode, 404);
-      assert.equal(nestedView.headers['x-robots-tag'], 'noindex, nofollow');
-      assert.equal(nestedView.headers['referrer-policy'], 'no-referrer');
-      assert.deepEqual(nestedView.json(), {
-        error: {
-          code: 'NOT_FOUND',
-          message: 'Route not found',
-        },
-      });
+      for (const url of ['/v', '/v/slug/extra', '/api/public/views', '/api/public/views?check=1']) {
+        const privateMissing = await app.inject({ method: 'GET', url });
+        assert.equal(privateMissing.statusCode, 404, `expected 404 for ${url}`);
+        assert.equal(privateMissing.headers['x-robots-tag'], 'noindex, nofollow', `X-Robots-Tag for ${url}`);
+        assert.equal(privateMissing.headers['referrer-policy'], 'no-referrer', `Referrer-Policy for ${url}`);
+        assert.deepEqual(privateMissing.json(), {
+          error: {
+            code: 'NOT_FOUND',
+            message: 'Route not found',
+          },
+        });
+      }
+
+      const adminMissing = await app.inject({ method: 'POST', url: '/admin/unknown' });
+      assert.equal(adminMissing.statusCode, 404);
+      assert.equal(adminMissing.headers['referrer-policy'], 'same-origin');
+
+      const adminPrefixed = await app.inject({ method: 'GET', url: '/admin-other' });
+      assert.equal(adminPrefixed.statusCode, 404);
+      assert.equal(adminPrefixed.headers['referrer-policy'], undefined);
     } finally {
       await app.close();
       db.close();
@@ -326,6 +344,8 @@ describe('server shell and error handling', () => {
         url: '/api/public/views/k8xP2mQ9vL4nR7wT1yZ3aB',
       });
       assert.equal(missingView.statusCode, 404);
+      assert.equal(missingView.headers['x-robots-tag'], 'noindex, nofollow');
+      assert.equal(missingView.headers['referrer-policy'], 'no-referrer');
       assert.equal(missingView.json().error.code, 'NOT_FOUND');
 
       const mcpUnconfigured = await app.inject({
