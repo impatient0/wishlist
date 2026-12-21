@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import appCss from './app.css?raw';
+
+function stripCssComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+describe('touch-first link tap targets (DESIGN.md §5.2, §8)', () => {
+  it('keeps .link and .shop-caption at 44px on touch and collapses them under fine-pointer hover', () => {
+    const cleaned = stripCssComments(appCss);
+    const finePointerMarker = '@media (hover: hover) and (pointer: fine)';
+    const markerIndex = cleaned.indexOf(finePointerMarker);
+    expect(markerIndex).toBeGreaterThan(0);
+
+    const touchCss = cleaned.slice(0, markerIndex);
+    const finePointerCss = cleaned.slice(markerIndex);
+
+    expect(touchCss).toMatch(/\.link\s*\{[^}]*min-height:\s*44px;/);
+    expect(touchCss).toMatch(/\.shop-caption\s*\{[^}]*min-height:\s*44px;/);
+    expect(touchCss).toMatch(/\.link-inline\s*\{[^}]*min-height:\s*0;[^}]*display:\s*inline;/);
+
+    expect(finePointerCss).toMatch(/\.link\s*\{[^}]*min-height:\s*0;/);
+    expect(finePointerCss).toMatch(/\.shop-caption\s*\{[^}]*min-height:\s*20px;/);
+  });
+});

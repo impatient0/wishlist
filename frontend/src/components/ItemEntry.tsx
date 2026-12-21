@@ -96,9 +96,9 @@ export function ItemEntry({
             href={shopLink.href}
             target="_blank"
             rel="noreferrer noopener"
-            className="link link-plain link-inline t-ink2 truncate"
+            className="link link-plain t-ink2 min-w-0 max-w-full"
           >
-            {shopLink.host} ↗
+            <span className="block truncate">{shopLink.host} ↗</span>
           </a>
         ) : (
           <span aria-hidden="true">{'\u00A0'}</span>

@@ -245,7 +245,7 @@ export function ViewBuilder({
               href={savedView.shareUrl}
               target="_blank"
               rel="noreferrer noopener"
-              className="link link-plain link-inline t-mono text-[13px] break-all"
+              className="link link-plain t-mono text-[13px] break-all"
             >
               {savedView.shareUrl} ↗
             </a>

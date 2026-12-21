@@ -333,6 +333,7 @@
   text-decoration: none;
 }
 
+/* DESIGN.md §8: inline metadata links inside dense rows stay inline to preserve row rhythm. */
 .link-inline {
   min-height: 0;
   display: inline;
@@ -514,10 +515,11 @@
   color: var(--ink-2);
 }
 
+/* DESIGN.md §5.2 & §8: uniform caption height across linked/unlinked entries (44px touch, 20px fine-pointer). */
 .shop-caption {
-  min-height: 20px;
-  margin-top: 6px;
-  margin-bottom: 10px;
+  min-height: 44px;
+  margin-top: 0;
+  margin-bottom: 2px;
   display: flex;
   align-items: center;
 }
@@ -1088,6 +1090,12 @@ select.select-field::picker-icon {
 
   .link {
     min-height: 0;
+  }
+
+  .shop-caption {
+    min-height: 20px;
+    margin-top: 6px;
+    margin-bottom: 10px;
   }
 
   .link:hover,
