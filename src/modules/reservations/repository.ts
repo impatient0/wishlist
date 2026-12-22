@@ -67,6 +67,27 @@ export class ReservationsRepository {
     return row !== undefined;
   }
 
+  // Returns only the aggregate count so owner group conflict checks never read visitor IDs (ADR 0004 & ADR 0009).
+  countReservedItems(itemIds: readonly string[]): number {
+    if (itemIds.length === 0) {
+      return 0;
+    }
+
+    const uniqueIds = [...new Set(itemIds)];
+    let total = 0;
+    const chunkSize = 500;
+    for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+      const chunk = uniqueIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const row = this.db
+        .prepare(`SELECT COUNT(*) AS count FROM reservations WHERE item_id IN (${placeholders})`)
+        .get(...chunk) as CountRow;
+      total += row.count;
+    }
+
+    return total;
+  }
+
   findReservationsByItemIds(itemIds: readonly string[]): Map<string, string> {
     const ownersByItemId = new Map<string, string>();
     if (itemIds.length === 0) {

@@ -49,6 +49,7 @@ const EXPECTED_ADMIN_ITEM_KEYS = [
   'archivedAt',
   'createdAt',
   'description',
+  'groupId',
   'id',
   'image',
   'link',
@@ -438,7 +439,12 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
 
     // Direct service check: lowercase currency rejected outside HTTP schema validation.
     const itemsService = new ItemsService({
-      repository: new ItemsRepository(db, () => false),
+      repository: new ItemsRepository(db, {
+        isItemReserved: () => false,
+        countReservedItems: () => 0,
+        groupExists: () => false,
+        clearGroupCoverItemIfMatches: () => false,
+      }),
       clock: clock.now,
       uploadsDir,
       logger: { warn: () => {} },
@@ -924,9 +930,14 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
 
     const calls: Array<{ itemId: string; inTransaction: boolean }> = [];
     let reserved = true;
-    const repo = new ItemsRepository(db, (itemId) => {
-      calls.push({ itemId, inTransaction: db.inTransaction });
-      return reserved;
+    const repo = new ItemsRepository(db, {
+      isItemReserved: (itemId) => {
+        calls.push({ itemId, inTransaction: db.inTransaction });
+        return reserved;
+      },
+      countReservedItems: () => 0,
+      groupExists: () => false,
+      clearGroupCoverItemIfMatches: () => false,
     });
 
     assert.throws(() => repo.deleteById(id, { force: false }), ItemReservedError);
@@ -953,7 +964,12 @@ describe('items CRUD, tags, archive/restore, image uploads, and delete guard', (
     const unlinkWarnings = () =>
       warnings.filter((entry) => entry.msg === 'Failed to delete orphaned uploaded image');
     const itemsService = new ItemsService({
-      repository: new ItemsRepository(db, () => false),
+      repository: new ItemsRepository(db, {
+        isItemReserved: () => false,
+        countReservedItems: () => 0,
+        groupExists: () => false,
+        clearGroupCoverItemIfMatches: () => false,
+      }),
       clock: clock.now,
       uploadsDir,
       logger: {

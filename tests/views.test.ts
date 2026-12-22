@@ -48,6 +48,7 @@ const EXPECTED_PREVIEW_ITEM_KEYS = [
   'convertedPrice',
   'createdAt',
   'description',
+  'groupId',
   'id',
   'image',
   'link',
@@ -204,9 +205,12 @@ describe('saved views CRUD, evaluation, and public read', () => {
   function createViewsService(): ViewsService {
     const reservationsRepository = new ReservationsRepository(db);
     const itemsService = new ItemsService({
-      repository: new ItemsRepository(db, (itemId) =>
-        reservationsRepository.isItemReserved(itemId),
-      ),
+      repository: new ItemsRepository(db, {
+        isItemReserved: (itemId) => reservationsRepository.isItemReserved(itemId),
+        countReservedItems: (itemIds) => reservationsRepository.countReservedItems(itemIds),
+        groupExists: () => false,
+        clearGroupCoverItemIfMatches: () => false,
+      }),
       clock: clock.now,
       uploadsDir: path.join(tempDir, 'uploads'),
       logger: { warn: () => {} },
@@ -952,9 +956,12 @@ describe('saved views CRUD, evaluation, and public read', () => {
   it('projects visitor-scoped reservation status through the injected ReservationStatusResolver seam', () => {
     const reservationsRepository = new ReservationsRepository(db);
     const itemsService = new ItemsService({
-      repository: new ItemsRepository(db, (itemId) =>
-        reservationsRepository.isItemReserved(itemId),
-      ),
+      repository: new ItemsRepository(db, {
+        isItemReserved: (itemId) => reservationsRepository.isItemReserved(itemId),
+        countReservedItems: (itemIds) => reservationsRepository.countReservedItems(itemIds),
+        groupExists: () => false,
+        clearGroupCoverItemIfMatches: () => false,
+      }),
       clock: clock.now,
       uploadsDir: path.join(tempDir, 'uploads'),
       logger: { warn: () => {} },

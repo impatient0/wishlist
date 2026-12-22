@@ -35,6 +35,9 @@ import {
 import { FxRepository } from './modules/fx/repository.js';
 import { registerFxRoutes } from './modules/fx/routes.js';
 import { FxService } from './modules/fx/service.js';
+import { GroupsRepository } from './modules/groups/repository.js';
+import { registerGroupRoutes } from './modules/groups/routes.js';
+import { GroupsService } from './modules/groups/service.js';
 import { MAX_IMAGE_BYTES } from './modules/items/images.js';
 import { ItemsRepository } from './modules/items/repository.js';
 import { registerItemRoutes } from './modules/items/routes.js';
@@ -145,11 +148,24 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const reservationStatusResolver = createReservationStatusResolver(reservationsRepository);
 
   const uploadsDir = path.join(config.dataDir, 'uploads');
-  const itemsRepository = new ItemsRepository(options.db, (itemId) =>
-    reservationsRepository.isItemReserved(itemId),
-  );
+  const groupsRepository = new GroupsRepository(options.db);
+  const itemsRepository = new ItemsRepository(options.db, {
+    isItemReserved: (itemId) => reservationsRepository.isItemReserved(itemId),
+    countReservedItems: (itemIds) => reservationsRepository.countReservedItems(itemIds),
+    groupExists: (groupId) => groupsRepository.exists(groupId),
+    clearGroupCoverItemIfMatches: (groupId, itemId, nowIso) =>
+      groupsRepository.clearCoverItemIfMatches(groupId, itemId, nowIso),
+  });
   const itemsService = new ItemsService({
     repository: itemsRepository,
+    clock,
+    uploadsDir,
+    logger: app.log,
+  });
+  const groupsService = new GroupsService({
+    repository: groupsRepository,
+    itemsService,
+    countReservedItems: (itemIds) => reservationsRepository.countReservedItems(itemIds),
     clock,
     uploadsDir,
     logger: app.log,
@@ -264,6 +280,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   await app.register(registerItemRoutes, {
     itemsService,
+  });
+
+  await app.register(registerGroupRoutes, {
+    groupsService,
   });
 
   await app.register(registerViewRoutes, {

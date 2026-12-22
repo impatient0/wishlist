@@ -6,6 +6,7 @@ export const ERROR_STATUS_CODES = {
   METHOD_NOT_ALLOWED: 405,
   VALIDATION_ERROR: 400,
   ITEM_RESERVED: 409,
+  GROUP_RESERVATION_CONFLICT: 409,
   ALREADY_RESERVED: 409,
   CONFLICT: 409,
   RATE_LIMITED: 429,
@@ -81,6 +82,15 @@ export class ItemReservedError extends AppError {
     message = 'Item is currently reserved and cannot be deleted without force confirmation.',
   ) {
     super('ITEM_RESERVED', message);
+  }
+}
+
+// Generic message avoids disclosing which items or visitors collided (ADR 0004 & ADR 0009).
+export class GroupReservationConflictError extends AppError {
+  constructor(
+    message = 'Cannot group items because multiple options are already reserved.',
+  ) {
+    super('GROUP_RESERVATION_CONFLICT', message);
   }
 }
 

@@ -445,7 +445,12 @@ describe('image analysis repository invariants, HTTP/MCP propagation, and idempo
   }
 
   it('rejects invalid bgColor, partial/inverted content boxes, and analysis metadata on non-uploads in repository', () => {
-    const repo = new ItemsRepository(db, () => false);
+    const repo = new ItemsRepository(db, {
+      isItemReserved: () => false,
+      countReservedItems: () => 0,
+      groupExists: () => false,
+      clearGroupCoverItemIfMatches: () => false,
+    });
     const base = {
       name: 'Invalid Analysis',
       description: '',
@@ -462,6 +467,7 @@ describe('image analysis repository invariants, HTTP/MCP propagation, and idempo
       imageContentRight: null,
       imageContentBottom: null,
       imageAnalyzedAt: null,
+      groupId: null,
       tags: [],
       nowIso: FIXED_NOW,
     };

@@ -11,7 +11,7 @@ import {
   saveUploadedImage,
   type StoredImageFile,
 } from './images.js';
-import { ItemsRepository, type ItemRecord } from './repository.js';
+import { ItemsRepository, type ItemImageKind, type ItemRecord, type ItemsRepositoryHooks } from './repository.js';
 export type { ItemRecord } from './repository.js';
 import type {
   AdminItemDto,
@@ -76,11 +76,22 @@ function validateHttpUrl(raw: string, fieldName: string): string {
   return trimmed;
 }
 
-function normalizeNullableUrl(raw: string | null, fieldName: string): string | null {
+export function normalizeNullableUrl(raw: string | null, fieldName: string): string | null {
   if (raw === null) {
     return null;
   }
   return validateHttpUrl(raw, fieldName);
+}
+
+function normalizeNullableGroupId(raw: string | null): string | null {
+  if (raw === null) {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    throw new ValidationError('groupId must be a non-empty string or null');
+  }
+  return trimmed;
 }
 
 function normalizePrice(price: MoneyDto | null): {
@@ -122,35 +133,47 @@ function normalizeTags(rawTags: string[]): string[] {
   return [...unique].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-function toImageDto(item: ItemRecord): ItemImageDto | null {
-  if (item.imageKind === null || item.imageValue === null) {
+export interface ItemImageFields {
+  imageKind: ItemImageKind | null;
+  imageValue: string | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
+  imageBgColor: string | null;
+  imageContentLeft: number | null;
+  imageContentTop: number | null;
+  imageContentRight: number | null;
+  imageContentBottom: number | null;
+}
+
+export function toItemImageDto(image: ItemImageFields): ItemImageDto | null {
+  if (image.imageKind === null || image.imageValue === null) {
     return null;
   }
-  if (item.imageKind === 'upload') {
+  if (image.imageKind === 'upload') {
     const contentBox =
-      item.imageContentLeft !== null &&
-      item.imageContentTop !== null &&
-      item.imageContentRight !== null &&
-      item.imageContentBottom !== null
+      image.imageContentLeft !== null &&
+      image.imageContentTop !== null &&
+      image.imageContentRight !== null &&
+      image.imageContentBottom !== null
         ? {
-            left: item.imageContentLeft,
-            top: item.imageContentTop,
-            right: item.imageContentRight,
-            bottom: item.imageContentBottom,
+            left: image.imageContentLeft,
+            top: image.imageContentTop,
+            right: image.imageContentRight,
+            bottom: image.imageContentBottom,
           }
         : null;
     return {
       kind: 'upload',
-      url: `/uploads/${item.imageValue}`,
-      width: item.imageWidth,
-      height: item.imageHeight,
-      bgColor: item.imageBgColor,
+      url: `/uploads/${image.imageValue}`,
+      width: image.imageWidth,
+      height: image.imageHeight,
+      bgColor: image.imageBgColor,
       contentBox,
     };
   }
   return {
     kind: 'url',
-    url: item.imageValue,
+    url: image.imageValue,
     width: null,
     height: null,
     bgColor: null,
@@ -171,7 +194,8 @@ export function toAdminItemDto(item: ItemRecord): AdminItemDto {
     link: item.link,
     price,
     tags: item.tags,
-    image: toImageDto(item),
+    image: toItemImageDto(item),
+    groupId: item.groupId,
     archivedAt: item.archivedAt,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
@@ -219,6 +243,22 @@ export class ItemsService {
     return this.repository.findMissingItemIds(ids);
   }
 
+  listItemIdsByGroupId(groupId: string): string[] {
+    return this.repository.listItemIdsByGroupId(groupId);
+  }
+
+  listAllItemIdsByGroup(): Map<string, string[]> {
+    return this.repository.listAllItemIdsByGroup();
+  }
+
+  findGroupIdsByItemIds(itemIds: readonly string[]): Map<string, string> {
+    return this.repository.findGroupIdsByItemIds(itemIds);
+  }
+
+  replaceGroupMembers(groupId: string, itemIds: readonly string[], nowIso: string): void {
+    this.repository.replaceGroupMembers(groupId, itemIds, nowIso);
+  }
+
   getItem(id: string): AdminItemDto {
     const record = this.repository.findById(id);
     if (record === null) {
@@ -239,6 +279,7 @@ export class ItemsService {
     const tags = input.tags !== undefined ? normalizeTags(input.tags) : [];
     const imageUrl =
       input.imageUrl !== undefined ? normalizeNullableUrl(input.imageUrl, 'imageUrl') : null;
+    const groupId = input.groupId !== undefined ? normalizeNullableGroupId(input.groupId) : null;
 
     const record = this.repository.create({
       id: randomUUID(),
@@ -257,6 +298,7 @@ export class ItemsService {
       imageContentRight: null,
       imageContentBottom: null,
       imageAnalyzedAt: null,
+      groupId,
       tags,
       nowIso: this.clock().toISOString(),
     });
@@ -271,6 +313,8 @@ export class ItemsService {
     const link = input.link !== undefined ? normalizeNullableUrl(input.link, 'link') : undefined;
     const price = input.price !== undefined ? normalizePrice(input.price) : undefined;
     const tags = input.tags !== undefined ? normalizeTags(input.tags) : undefined;
+    const groupId =
+      input.groupId !== undefined ? normalizeNullableGroupId(input.groupId) : undefined;
 
     let imageKind: 'url' | null | undefined;
     let imageValue: string | null | undefined;
@@ -313,6 +357,7 @@ export class ItemsService {
       imageContentRight,
       imageContentBottom,
       imageAnalyzedAt,
+      groupId,
       tags,
       nowIso: this.clock().toISOString(),
     });
@@ -452,12 +497,19 @@ export interface BackfillImageDimensionsResult {
   skipped: number;
 }
 
+// Backfill only reads and updates image metadata columns; create, update, and deleteById are never invoked.
+const BACKFILL_REPOSITORY_HOOKS: ItemsRepositoryHooks = {
+  isItemReserved: () => false,
+  countReservedItems: () => 0,
+  groupExists: () => false,
+  clearGroupCoverItemIfMatches: () => false,
+};
+
 // ADR 0003: idempotent startup backfill for legacy local uploads missing image_width/image_height.
 export async function backfillUploadImageDimensions(
   options: BackfillImageDimensionsOptions,
 ): Promise<BackfillImageDimensionsResult> {
-  // Backfill only reads and updates image dimensions; deleteById is never invoked.
-  const repository = new ItemsRepository(options.db, () => false);
+  const repository = new ItemsRepository(options.db, BACKFILL_REPOSITORY_HOOKS);
   const pending = repository.listUploadsMissingDimensions();
 
   let updated = 0;
@@ -507,8 +559,7 @@ export interface BackfillImageAnalysisResult {
 export async function backfillUploadImageAnalysis(
   options: BackfillImageAnalysisOptions,
 ): Promise<BackfillImageAnalysisResult> {
-  // Backfill only reads and updates image analysis columns; deleteById is never invoked.
-  const repository = new ItemsRepository(options.db, () => false);
+  const repository = new ItemsRepository(options.db, BACKFILL_REPOSITORY_HOOKS);
   const pending = repository.listUploadsPendingAnalysis();
 
   let updated = 0;

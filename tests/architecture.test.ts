@@ -15,6 +15,7 @@ const MIGRATIONS_DIR = path.join(SRC_DIR, 'db', 'migrations');
 const MODULE_OWNED_TABLES: Readonly<Record<string, readonly string[]>> = {
   auth: ['owner_sessions'],
   fx: ['fx_rates', 'fx_metadata'],
+  groups: ['item_groups'],
   items: ['items', 'item_tags'],
   reservations: ['visitor_sessions', 'visitor_cookie_tokens', 'reservations'],
   views: ['views', 'view_filter_tags', 'view_item_overrides'],
