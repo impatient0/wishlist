@@ -45,14 +45,17 @@ src/
       001_initial_schema.sql      # Core tables and constraints (ADRs 0003 & 0004)
       002_item_image_dimensions.sql # Uploaded image pixel dimensions (ADR 0003)
       003_item_image_analysis.sql # Uploaded image framing & background metadata (ADR 0003)
+      004_item_groups.sql         # Mutually exclusive item_groups & items.group_id (ADR 0009)
   lib/
     clock.ts                    # Injectable Clock interface (() => Date)
     errors.ts                   # AppError hierarchy with machine-readable codes
+    money.ts                    # ISO 4217 validation & x100 integer minor-unit helpers
     password.ts                 # crypto.scrypt password hashing & timing-safe verify
     tokens.ts                   # CSPRNG token generation, SHA-256 hashing, Crockford codes
   modules/
     auth/                       # Owner cookie sessions, Bearer verification, CSRF origin check
     fx/                         # Cached multi-currency FX rates & external provider adapters
+    groups/                     # Mutually exclusive item groups CRUD & cover uploads (ADR 0009)
     items/                      # Items CRUD, tags, archive/restore, local image uploads
     views/                      # Saved views CRUD, dynamic/manual evaluation, public reads
     reservations/               # No-account visitor cookies, recovery codes, item reservations
@@ -82,7 +85,7 @@ All HTTP error responses return JSON with a machine-readable `code` and human-re
 }
 ```
 
-Canonical codes: `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `VALIDATION_ERROR`, `ITEM_RESERVED`, `ALREADY_RESERVED`, `CONFLICT`, `RATE_LIMITED`, `FX_UNAVAILABLE`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`.
+Canonical codes: `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `VALIDATION_ERROR`, `ITEM_RESERVED`, `GROUP_RESERVATION_CONFLICT`, `ALREADY_RESERVED`, `CONFLICT`, `RATE_LIMITED`, `FX_UNAVAILABLE`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`.
 
 ### Environment Configuration
 

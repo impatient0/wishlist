@@ -15,6 +15,8 @@ This ADR locks the exact HTTP endpoints, DTO shapes, status codes, and headers s
 
 ## Decision
 
+Mutually exclusive item-group extensions (`groupId` on `AdminItem` and `PublicItem`, `'reserved_by_me_sibling'` status, `groups: PublicItemGroup[]` on `GET /api/public/views/:slug`, `switchedFromItemId` on `POST .../reserve`, and `/api/admin/groups` routes) are governed by [ADR 0009](0009-item-groups-and-exclusive-options.md#http-rest-api-additions-adr-0006-amendment).
+
 ### Shared Wire DTOs
 
 ```json

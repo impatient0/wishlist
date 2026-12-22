@@ -19,7 +19,7 @@ Unlike a multi-user service that requires an OAuth 2.1 Authorization Server, con
 ### Placement & Transport
 
 - **In-process delivery adapter:**
-  Mounted at `/mcp` inside the existing Fastify server, calling the exact same `ItemsService`, `ViewsService`, and `FxService` instances used by HTTP routes (respecting `delivery -> service -> repository` from [ADR 0002](0002-stack-and-module-architecture.md)).
+  Mounted at `/mcp` inside the existing Fastify server, calling the exact same `ItemsService`, `GroupsService`, `ViewsService`, and `FxService` instances used by HTTP routes (respecting `delivery -> service -> repository` from [ADR 0002](0002-stack-and-module-architecture.md)).
 - **Official TypeScript SDK v2:**
   Built on `@modelcontextprotocol/server` and `@modelcontextprotocol/node`, constructing a fresh stateless `McpServer` per request via `createMcpHandler`.
   This supports both revision `2026-07-28` stateless POST requests and legacy `initialize` handshakes automatically.
@@ -65,6 +65,8 @@ Every tool declares `readOnlyHint` and `destructiveHint`, and write tools return
 | `update_view` | `false` | `false` | Update view metadata, dynamic filters, and/or manual overrides |
 | `delete_view` | `false` | `true` | Delete a saved view by `id` (does not delete wishlist items) |
 | `list_currencies` | `true` | `false` | Return cached FX currency codes, rates relative to USD, and `updatedAt` |
+
+Item-group extensions (`groupId` on `create_item` / `update_item`, the five `*_item_group` tools, and the browser-only `/api/admin/groups/:id/cover` exclusion) are governed by [ADR 0009](0009-item-groups-and-exclusive-options.md#mcp-tool-surface-additions-adr-0005-amendment).
 
 ### Explicit Capability Exclusions
 
