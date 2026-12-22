@@ -9,6 +9,7 @@ export interface ReserveItemResponse {
   itemId: string;
   reservationStatus: 'reserved_by_me';
   recoveryCode?: string;
+  switchedFromItemId?: string;
 }
 
 export interface UnreserveItemResponse {
@@ -47,6 +48,7 @@ export const reserveItemResponseSchema = {
     itemId: { type: 'string', minLength: 1 },
     reservationStatus: { type: 'string', const: 'reserved_by_me' },
     recoveryCode: { type: 'string', minLength: 1 },
+    switchedFromItemId: { type: 'string', minLength: 1 },
   },
 } as const;
 

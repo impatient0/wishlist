@@ -11,7 +11,14 @@ export interface ReserveItemInput {
   itemId: string;
   existingCookieTokenHash: string | null;
   nowIso: string;
+  // Called synchronously inside BEGIN IMMEDIATE so group exclusivity serializes across views (ADR 0009).
+  getGroupMemberIds: (itemId: string) => readonly string[];
   createNewVisitor: () => NewVisitorCredentials;
+}
+
+export interface ReserveItemRepoResult {
+  createdVisitor: boolean;
+  switchedFromItemId?: string;
 }
 
 export interface UnreserveItemInput {
@@ -114,39 +121,56 @@ export class ReservationsRepository {
     return ownersByItemId;
   }
 
-  // ADR 0004: acquire BEGIN IMMEDIATE lock so concurrent claims serialize across all views.
-  // Returns true only when a new visitor_sessions row was created during this request.
-  reserveItem(input: ReserveItemInput): boolean {
-    const tx = this.db.transaction((): boolean => {
+  // ADR 0004 & ADR 0009: acquire BEGIN IMMEDIATE lock so group exclusivity and atomic swaps serialize across all views.
+  // Returns createdVisitor=true only when a new visitor_sessions row was created during this request.
+  reserveItem(input: ReserveItemInput): ReserveItemRepoResult {
+    const tx = this.db.transaction((): ReserveItemRepoResult => {
       const existingVisitorId =
         input.existingCookieTokenHash !== null
           ? this.findVisitorSessionIdByCookieHash(input.existingCookieTokenHash)
           : null;
 
-      const existingReservation = this.db
-        .prepare(`SELECT visitor_session_id FROM reservations WHERE item_id = ?`)
-        .get(input.itemId) as VisitorCookieRow | undefined;
+      const rawMemberIds = input.getGroupMemberIds(input.itemId);
+      const candidateIds = rawMemberIds.includes(input.itemId)
+        ? rawMemberIds
+        : [...rawMemberIds, input.itemId];
+      const reservationsInGroup = this.findReservationsByItemIds(candidateIds);
 
-      if (existingReservation !== undefined) {
-        if (
-          existingVisitorId !== null &&
-          existingReservation.visitor_session_id === existingVisitorId
-        ) {
-          this.touchLastSeen(existingVisitorId, input.nowIso);
-          return false;
+      let switchedFromItemId: string | undefined;
+      for (const [reservedItemId, ownerSessionId] of reservationsInGroup) {
+        if (existingVisitorId === null || ownerSessionId !== existingVisitorId) {
+          // Use the generic error message so filtered-out group siblings are never disclosed (ADR 0009).
+          throw new AlreadyReservedError('Item is already reserved');
         }
-        throw new AlreadyReservedError('Item is already reserved');
+        if (reservedItemId !== input.itemId) {
+          switchedFromItemId = reservedItemId;
+        }
       }
 
       if (existingVisitorId !== null) {
-        this.db
-          .prepare(
-            `INSERT INTO reservations (item_id, visitor_session_id, reserved_at)
-             VALUES (?, ?, ?)`,
-          )
-          .run(input.itemId, existingVisitorId, input.nowIso);
+        if (reservationsInGroup.has(input.itemId) && switchedFromItemId === undefined) {
+          this.touchLastSeen(existingVisitorId, input.nowIso);
+          return { createdVisitor: false };
+        }
+
+        // ADR 0009: delete the sibling reservation and insert the new option inside the same BEGIN IMMEDIATE transaction.
+        if (switchedFromItemId !== undefined) {
+          this.db
+            .prepare(`DELETE FROM reservations WHERE item_id = ? AND visitor_session_id = ?`)
+            .run(switchedFromItemId, existingVisitorId);
+        }
+        if (!reservationsInGroup.has(input.itemId)) {
+          this.db
+            .prepare(
+              `INSERT INTO reservations (item_id, visitor_session_id, reserved_at)
+               VALUES (?, ?, ?)`,
+            )
+            .run(input.itemId, existingVisitorId, input.nowIso);
+        }
         this.touchLastSeen(existingVisitorId, input.nowIso);
-        return false;
+        return switchedFromItemId !== undefined
+          ? { createdVisitor: false, switchedFromItemId }
+          : { createdVisitor: false };
       }
 
       const newVisitor = input.createNewVisitor();
@@ -173,7 +197,7 @@ export class ReservationsRepository {
            VALUES (?, ?, ?)`,
         )
         .run(input.itemId, newVisitor.visitorSessionId, input.nowIso);
-      return true;
+      return { createdVisitor: true };
     });
 
     return tx.immediate();

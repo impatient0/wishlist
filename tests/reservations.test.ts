@@ -8,11 +8,12 @@ import { openDatabase } from '../src/db/database.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { hashPassword } from '../src/lib/password.js';
 import { normalizeRecoveryCode, sha256Hex } from '../src/lib/tokens.js';
+import { ReservationsRepository } from '../src/modules/reservations/repository.js';
 import {
   VISITOR_SESSION_COOKIE_NAME,
   VISITOR_SESSION_TTL_SECONDS,
 } from '../src/modules/reservations/service.js';
-import type { PublicItemDto, ViewConfigDto } from '../src/modules/views/schemas.js';
+import type { PublicItemDto, PublicViewResponse, ViewConfigDto } from '../src/modules/views/schemas.js';
 import { buildServer } from '../src/server.js';
 
 const TEST_PASSWORD = 'correct-horse-battery-staple';
@@ -173,6 +174,7 @@ describe('no-account visitor reservations and cross-browser recovery', () => {
     name: string;
     price?: { amount: number; currency: string } | null;
     tags?: string[];
+    groupId?: string | null;
   }): Promise<{ id: string; name: string }> {
     const res = await app.inject({
       method: 'POST',
@@ -182,6 +184,21 @@ describe('no-account visitor reservations and cross-browser recovery', () => {
     });
     assert.equal(res.statusCode, 201, res.body);
     return res.json().item;
+  }
+
+  async function createGroup(input: {
+    name: string;
+    description?: string;
+    itemIds?: string[];
+  }): Promise<{ id: string; name: string }> {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/admin/groups',
+      headers: authBearerHeaders(),
+      payload: input,
+    });
+    assert.equal(res.statusCode, 201, res.body);
+    return res.json().group;
   }
 
   async function createView(payload: Record<string, unknown>): Promise<ViewConfigDto> {
@@ -956,5 +973,312 @@ describe('no-account visitor reservations and cross-browser recovery', () => {
     });
     assert.equal(deleteB.statusCode, 200);
     assert.deepEqual(deleteB.json(), { deleted: true, id: itemB.id });
+  });
+
+  it('enforces cross-view group reservation exclusivity, atomic sibling swap without snipe window, generic conflict errors, and zero synthetic rows', async () => {
+    const optCheap = await createItem({
+      name: 'Keyboard 60%',
+      price: { amount: 100, currency: 'USD' },
+      tags: ['tech'],
+    });
+    const optMid = await createItem({
+      name: 'Keyboard TKL',
+      price: { amount: 250, currency: 'USD' },
+      tags: ['tech'],
+    });
+    const optExpensive = await createItem({
+      name: 'Keyboard Custom',
+      price: { amount: 500, currency: 'USD' },
+      tags: ['tech'],
+    });
+    const unrelated = await createItem({
+      name: 'Notebook',
+      price: { amount: 15, currency: 'USD' },
+    });
+    const group = await createGroup({
+      name: 'Mechanical Keyboard',
+      itemIds: [optCheap.id, optMid.id, optExpensive.id],
+    });
+
+    const fullView = await createView({
+      name: 'Full Wishlist',
+      selectionMode: 'dynamic',
+    });
+    const budgetView = await createView({
+      name: 'Budget View',
+      selectionMode: 'dynamic',
+      filterCurrency: 'USD',
+      maxPrice: 150,
+    });
+
+    // First reserve on optExpensive mints session + recoveryCode without switchedFromItemId.
+    const firstReserve = await app.inject({
+      method: 'POST',
+      url: `/api/public/views/${fullView.slug}/items/${optExpensive.id}/reserve`,
+    });
+    assert.equal(firstReserve.statusCode, 200, firstReserve.body);
+    assertPublicPrivacyHeaders(firstReserve.headers as Record<string, unknown>);
+    assert.equal('switchedFromItemId' in firstReserve.json(), false);
+    const recoveryCode = firstReserve.json().recoveryCode as string;
+    assert.match(recoveryCode, RECOVERY_CODE_PATTERN);
+    const { token: visitor1B1 } = extractVisitorCookie(
+      firstReserve.headers as Record<string, unknown>,
+      firstReserve.cookies,
+    );
+
+    // No synthetic sibling rows and no auto-archiving.
+    const countRows = () =>
+      (db.prepare(`SELECT COUNT(*) AS count FROM reservations`).get() as { count: number }).count;
+    assert.equal(countRows(), 1);
+    const archivedRows = db
+      .prepare(`SELECT COUNT(*) AS count FROM items WHERE archived_at IS NOT NULL`)
+      .get() as { count: number };
+    assert.equal(archivedRows.count, 0);
+
+    // Idempotent re-reserve on optExpensive omits switchedFromItemId and recoveryCode.
+    clock.advanceMs(5_000);
+    const idempotent = await app.inject({
+      method: 'POST',
+      url: `/api/public/views/${fullView.slug}/items/${optExpensive.id}/reserve`,
+      cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor1B1 },
+    });
+    assert.equal(idempotent.statusCode, 200);
+    assert.deepEqual(idempotent.json(), {
+      itemId: optExpensive.id,
+      reservationStatus: 'reserved_by_me',
+    });
+    assert.equal(idempotent.headers['set-cookie'], undefined);
+
+    // Cross-view atomic swap via budgetView where optExpensive is filtered out and optCheap.groupId is null.
+    clock.advanceMs(5_000);
+    const crossViewSwap = await app.inject({
+      method: 'POST',
+      url: `/api/public/views/${budgetView.slug}/items/${optCheap.id}/reserve`,
+      cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor1B1 },
+    });
+    assert.equal(crossViewSwap.statusCode, 200, crossViewSwap.body);
+    assertPublicPrivacyHeaders(crossViewSwap.headers as Record<string, unknown>);
+    assert.deepEqual(crossViewSwap.json(), {
+      itemId: optCheap.id,
+      reservationStatus: 'reserved_by_me',
+      switchedFromItemId: optExpensive.id,
+    });
+    assert.equal(crossViewSwap.headers['set-cookie'], undefined);
+    assert.equal(countRows(), 1);
+    const activeReservation = db
+      .prepare(`SELECT item_id FROM reservations`)
+      .get() as { item_id: string };
+    assert.equal(activeReservation.item_id, optCheap.id);
+
+    // Multi-device recovery sees reservedCount === 1 and swaps optCheap -> optMid atomically.
+    const recoverRes = await app.inject({
+      method: 'POST',
+      url: '/api/public/visitor/recover',
+      payload: { recoveryCode },
+    });
+    assert.equal(recoverRes.statusCode, 200);
+    assert.deepEqual(recoverRes.json(), { recovered: true, reservedCount: 1 });
+    const { token: visitor1B2 } = extractVisitorCookie(
+      recoverRes.headers as Record<string, unknown>,
+      recoverRes.cookies,
+    );
+
+    clock.advanceMs(5_000);
+    const sameViewSwap = await app.inject({
+      method: 'POST',
+      url: `/api/public/views/${fullView.slug}/items/${optMid.id}/reserve`,
+      cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor1B2 },
+    });
+    assert.equal(sameViewSwap.statusCode, 200);
+    assert.deepEqual(sameViewSwap.json(), {
+      itemId: optMid.id,
+      reservationStatus: 'reserved_by_me',
+      switchedFromItemId: optCheap.id,
+    });
+
+    const lastSeenRow = db
+      .prepare(`SELECT last_seen_at FROM visitor_sessions LIMIT 1`)
+      .get() as { last_seen_at: string };
+    assert.equal(lastSeenRow.last_seen_at, '2026-12-20T12:00:15.000Z');
+
+    // Browser 1 sees updated statuses immediately.
+    const fullB1 = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/public/views/${fullView.slug}`,
+        cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor1B1 },
+      })
+    ).json() as PublicViewResponse;
+    assert.equal(fullB1.groups[0]?.id, group.id);
+    assert.equal(fullB1.items.find((i) => i.id === optMid.id)?.reservationStatus, 'reserved_by_me');
+    assert.equal(fullB1.items.find((i) => i.id === optCheap.id)?.reservationStatus, 'reserved_by_me_sibling');
+    assert.equal(fullB1.items.find((i) => i.id === optExpensive.id)?.reservationStatus, 'reserved_by_me_sibling');
+
+    // Create visitor2 via unrelated item.
+    const v2Reserve = await app.inject({
+      method: 'POST',
+      url: `/api/public/views/${fullView.slug}/items/${unrelated.id}/reserve`,
+    });
+    assert.equal(v2Reserve.statusCode, 200);
+    const { token: visitor2 } = extractVisitorCookie(
+      v2Reserve.headers as Record<string, unknown>,
+      v2Reserve.cookies,
+    );
+
+    // Anonymous, stale-cookie, and visitor2 are all blocked with 409 ALREADY_RESERVED and generic message.
+    const blockedAttempts = [
+      { slug: budgetView.slug, itemId: optCheap.id, cookies: {} as Record<string, string> },
+      {
+        slug: budgetView.slug,
+        itemId: optCheap.id,
+        cookies: { [VISITOR_SESSION_COOKIE_NAME]: 'stale-cookie' },
+      },
+      {
+        slug: budgetView.slug,
+        itemId: optCheap.id,
+        cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor2 },
+      },
+      {
+        slug: fullView.slug,
+        itemId: optExpensive.id,
+        cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor2 },
+      },
+    ];
+    for (const attempt of blockedAttempts) {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/public/views/${attempt.slug}/items/${attempt.itemId}/reserve`,
+        cookies: attempt.cookies,
+      });
+      assert.equal(res.statusCode, 409, res.body);
+      assert.deepEqual(res.json().error, {
+        code: 'ALREADY_RESERVED',
+        message: 'Item is already reserved',
+      });
+      assertPublicPrivacyHeaders(res.headers as Record<string, unknown>);
+      assert.equal(res.headers['set-cookie'], undefined);
+    }
+
+    const visitorCount = db
+      .prepare(`SELECT COUNT(*) AS count FROM visitor_sessions`)
+      .get() as { count: number };
+    assert.equal(visitorCount.count, 2);
+
+    // Archiving reserved optMid still blocks visitor2 and lets visitor1 swap to optCheap.
+    await app.inject({
+      method: 'POST',
+      url: `/api/admin/items/${optMid.id}/archive`,
+      headers: authBearerHeaders(),
+    });
+    const blockedAfterArchive = await app.inject({
+      method: 'POST',
+      url: `/api/public/views/${budgetView.slug}/items/${optCheap.id}/reserve`,
+      cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor2 },
+    });
+    assert.equal(blockedAfterArchive.statusCode, 409);
+    assert.equal(blockedAfterArchive.json().error.code, 'ALREADY_RESERVED');
+
+    const swapFromArchived = await app.inject({
+      method: 'POST',
+      url: `/api/public/views/${budgetView.slug}/items/${optCheap.id}/reserve`,
+      cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor1B1 },
+    });
+    assert.equal(swapFromArchived.statusCode, 200);
+    assert.deepEqual(swapFromArchived.json(), {
+      itemId: optCheap.id,
+      reservationStatus: 'reserved_by_me',
+      switchedFromItemId: optMid.id,
+    });
+
+    // Unreserving an unreserved sibling leaves the reserved option intact.
+    const unreserveSiblingV1 = await app.inject({
+      method: 'DELETE',
+      url: `/api/public/views/${fullView.slug}/items/${optExpensive.id}/reserve`,
+      cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor1B1 },
+    });
+    assert.equal(unreserveSiblingV1.statusCode, 200);
+    assert.deepEqual(unreserveSiblingV1.json(), {
+      itemId: optExpensive.id,
+      reservationStatus: 'available',
+    });
+
+    const unreserveSiblingV2 = await app.inject({
+      method: 'DELETE',
+      url: `/api/public/views/${fullView.slug}/items/${optExpensive.id}/reserve`,
+      cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor2 },
+    });
+    assert.equal(unreserveSiblingV2.statusCode, 200);
+
+    const stillReserved = db
+      .prepare(`SELECT item_id FROM reservations WHERE item_id = ?`)
+      .get(optCheap.id);
+    assert.ok(stillReserved);
+
+    // Deleting unreserved sibling succeeds silently while deleting reserved optCheap returns 409 ITEM_RESERVED.
+    const delUnreservedSibling = await app.inject({
+      method: 'DELETE',
+      url: `/api/admin/items/${optExpensive.id}`,
+      headers: authBearerHeaders(),
+    });
+    assert.equal(delUnreservedSibling.statusCode, 200);
+
+    const delReservedItem = await app.inject({
+      method: 'DELETE',
+      url: `/api/admin/items/${optCheap.id}`,
+      headers: authBearerHeaders(),
+    });
+    assert.equal(delReservedItem.statusCode, 409);
+    assert.equal(delReservedItem.json().error.code, 'ITEM_RESERVED');
+
+    // Unreserving optCheap frees the group for visitor2.
+    const unreserveOwner = await app.inject({
+      method: 'DELETE',
+      url: `/api/public/views/${budgetView.slug}/items/${optCheap.id}/reserve`,
+      cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor1B1 },
+    });
+    assert.equal(unreserveOwner.statusCode, 200);
+
+    // Restore optMid so visitor2 can claim it after group is released.
+    await app.inject({
+      method: 'POST',
+      url: `/api/admin/items/${optMid.id}/restore`,
+      headers: authBearerHeaders(),
+    });
+    const v2ClaimAfterRelease = await app.inject({
+      method: 'POST',
+      url: `/api/public/views/${fullView.slug}/items/${optMid.id}/reserve`,
+      cookies: { [VISITOR_SESSION_COOKIE_NAME]: visitor2 },
+    });
+    assert.equal(v2ClaimAfterRelease.statusCode, 200);
+    assert.deepEqual(v2ClaimAfterRelease.json(), {
+      itemId: optMid.id,
+      reservationStatus: 'reserved_by_me',
+    });
+  });
+
+  it('executes getGroupMemberIds synchronously inside BEGIN IMMEDIATE in ReservationsRepository.reserveItem', async () => {
+    const itemA = await createItem({ name: 'Tx Group A' });
+    const itemB = await createItem({ name: 'Tx Group B' });
+    await createGroup({ name: 'Tx Group', itemIds: [itemA.id, itemB.id] });
+
+    const repo = new ReservationsRepository(db);
+    const seen: Array<{ itemId: string; inTransaction: boolean }> = [];
+    const result = repo.reserveItem({
+      itemId: itemA.id,
+      existingCookieTokenHash: null,
+      nowIso: clock.now().toISOString(),
+      getGroupMemberIds: (itemId) => {
+        seen.push({ itemId, inTransaction: db.inTransaction });
+        return [itemA.id, itemB.id];
+      },
+      createNewVisitor: () => ({
+        visitorSessionId: 'vis-tx-1',
+        recoveryTokenHash: sha256Hex('rec-tx-1'),
+        cookieTokenHash: sha256Hex('cookie-tx-1'),
+      }),
+    });
+
+    assert.deepEqual(result, { createdVisitor: true });
+    assert.deepEqual(seen, [{ itemId: itemA.id, inTransaction: true }]);
   });
 });
