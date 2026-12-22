@@ -10,6 +10,7 @@ import {
 } from '../../lib/errors.js';
 import type { AuthService } from '../auth/service.js';
 import type { FxService } from '../fx/service.js';
+import type { GroupsService } from '../groups/service.js';
 import type { ItemsService } from '../items/service.js';
 import type { ViewsService } from '../views/service.js';
 import { createWishlistMcpServer } from './server.js';
@@ -18,6 +19,7 @@ export interface McpRoutesOptions {
   config: AppConfig;
   authService: AuthService;
   itemsService: ItemsService;
+  groupsService: GroupsService;
   viewsService: ViewsService;
   fxService: FxService;
 }
@@ -59,13 +61,14 @@ function sendMethodNotAllowed(_request: FastifyRequest, reply: FastifyReply) {
 
 // Stateless Streamable HTTP /mcp delivery adapter governed by ADRs 0004, 0005, and 0006.
 export const registerMcpRoutes: FastifyPluginAsync<McpRoutesOptions> = async (app, options) => {
-  const { config, authService, itemsService, viewsService, fxService } = options;
+  const { config, authService, itemsService, groupsService, viewsService, fxService } = options;
   const appOriginUrl = new URL(config.appOrigin);
 
   const mcpHandler = createMcpHandler(
     () =>
       createWishlistMcpServer({
         itemsService,
+        groupsService,
         viewsService,
         fxService,
         logger: app.log,

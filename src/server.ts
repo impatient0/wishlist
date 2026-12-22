@@ -304,6 +304,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     config,
     authService,
     itemsService,
+    groupsService,
     viewsService,
     fxService,
   });

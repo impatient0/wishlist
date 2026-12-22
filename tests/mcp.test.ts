@@ -31,6 +31,11 @@ const EXPECTED_TOOLS: ReadonlyArray<{
   { name: 'archive_item', readOnlyHint: false, destructiveHint: false },
   { name: 'restore_item', readOnlyHint: false, destructiveHint: false },
   { name: 'delete_item', readOnlyHint: false, destructiveHint: true },
+  { name: 'list_item_groups', readOnlyHint: true, destructiveHint: false },
+  { name: 'get_item_group', readOnlyHint: true, destructiveHint: false },
+  { name: 'create_item_group', readOnlyHint: false, destructiveHint: false },
+  { name: 'update_item_group', readOnlyHint: false, destructiveHint: false },
+  { name: 'delete_item_group', readOnlyHint: false, destructiveHint: true },
   { name: 'list_views', readOnlyHint: true, destructiveHint: false },
   { name: 'get_view', readOnlyHint: true, destructiveHint: false },
   { name: 'create_view', readOnlyHint: false, destructiveHint: false },
@@ -46,6 +51,9 @@ const ADMIN_WRITE_ROUTE_TO_TOOL: Readonly<Record<string, string>> = {
   'POST /api/admin/items/:id/archive': 'archive_item',
   'POST /api/admin/items/:id/restore': 'restore_item',
   'DELETE /api/admin/items/:id': 'delete_item',
+  'POST /api/admin/groups': 'create_item_group',
+  'PATCH /api/admin/groups/:id': 'update_item_group',
+  'DELETE /api/admin/groups/:id': 'delete_item_group',
   'POST /api/admin/views': 'create_view',
   'PATCH /api/admin/views/:id': 'update_view',
   'DELETE /api/admin/views/:id': 'delete_view',
@@ -57,9 +65,6 @@ const EXCLUDED_ADMIN_WRITE_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/admin/items/:id/image', // ADR 0005: binary local image upload excluded.
   'DELETE /api/admin/items/:id/image', // ADR 0005: agents clear external imageUrl via update_item.
   'POST /api/admin/currencies/refresh', // ADR 0005: operational FX refresh trigger excluded.
-  'POST /api/admin/groups', // Deferred to Item Groups Slice 3 (create_item_group, ADR 0009).
-  'PATCH /api/admin/groups/:id', // Deferred to Item Groups Slice 3 (update_item_group, ADR 0009).
-  'DELETE /api/admin/groups/:id', // Deferred to Item Groups Slice 3 (delete_item_group, ADR 0009).
   'POST /api/admin/groups/:id/cover', // ADR 0009: binary local group cover upload excluded (browser-only).
   'DELETE /api/admin/groups/:id/cover', // ADR 0009: dedicated cover-delete excluded (agents clear via update_item_group).
 ]);
@@ -515,6 +520,26 @@ describe('MCP /mcp adapter', () => {
       const deleteItemTool = tools.find((t) => t.name === 'delete_item');
       assert.ok(deleteItemTool);
       assert.equal('force' in (deleteItemTool.inputSchema.properties ?? {}), false);
+
+      for (const toolName of ['create_item', 'update_item'] as const) {
+        const tool = tools.find((t) => t.name === toolName);
+        assert.ok(tool, `Expected ${toolName} tool`);
+        assert.equal(
+          'groupId' in (tool.inputSchema.properties ?? {}),
+          true,
+          `${toolName} inputSchema must expose groupId`,
+        );
+      }
+      for (const toolName of ['create_item_group', 'update_item_group'] as const) {
+        const tool = tools.find((t) => t.name === toolName);
+        assert.ok(tool, `Expected ${toolName} tool`);
+        assert.deepEqual(
+          Object.keys(tool.inputSchema.properties ?? {}).sort(),
+          toolName === 'create_item_group'
+            ? ['coverImageUrl', 'coverItemId', 'description', 'itemIds', 'name']
+            : ['coverImageUrl', 'coverItemId', 'description', 'id', 'itemIds', 'name'],
+        );
+      }
     } finally {
       await app.close();
       db.close();
@@ -571,7 +596,7 @@ describe('MCP /mcp adapter', () => {
     }
   });
 
-  it('executes all 13 MCP read/write tools end-to-end and maps domain/validation errors cleanly', async () => {
+  it('executes item, view, and currency MCP tools end-to-end and maps domain/validation errors cleanly', async () => {
     const { app, db } = await createTestHarness();
     try {
       await app.fxService.refresh();
@@ -713,6 +738,332 @@ describe('MCP /mcp adapter', () => {
       // Subsequent valid call succeeds on fresh stateless server instance
       const stillAlive = await callTool(app, 'get_item', { id: itemId });
       assert.equal(stillAlive.isError, undefined);
+    } finally {
+      await app.close();
+      db.close();
+    }
+  });
+
+  it('executes item-group MCP tools and item groupId CRUD with conflict guards and spoiler protection', async () => {
+    const { app, db } = await createTestHarness();
+    try {
+      const kbBudget = (
+        (
+          await callTool(app, 'create_item', {
+            name: 'Budget Keyboard',
+            price: { amount: 120, currency: 'USD' },
+          })
+        ).structuredContent?.['item'] as { id: string; groupId: string | null }
+      );
+      const kbMid = (
+        (
+          await callTool(app, 'create_item', {
+            name: 'Midrange Keyboard',
+            price: { amount: 250, currency: 'USD' },
+          })
+        ).structuredContent?.['item'] as { id: string; groupId: string | null }
+      );
+      const kbPro = (
+        (
+          await callTool(app, 'create_item', {
+            name: 'Pro Keyboard',
+            price: { amount: 495, currency: 'USD' },
+          })
+        ).structuredContent?.['item'] as { id: string; groupId: string | null }
+      );
+      assert.equal(kbBudget.groupId, null);
+      assert.equal(kbMid.groupId, null);
+      assert.equal(kbPro.groupId, null);
+
+      const unknownGroupOnCreate = await callTool(app, 'create_item', {
+        name: 'Orphan Option',
+        groupId: 'nonexistent-group-id',
+      });
+      assert.equal(unknownGroupOnCreate.isError, true);
+      assert.equal(JSON.parse(unknownGroupOnCreate.content[0]!.text).error.code, 'VALIDATION_ERROR');
+
+      const missingGroupGet = await callTool(app, 'get_item_group', { id: 'nonexistent-group-id' });
+      assert.equal(missingGroupGet.isError, true);
+      assert.equal(JSON.parse(missingGroupGet.content[0]!.text).error.code, 'NOT_FOUND');
+
+      const missingGroupUpdate = await callTool(app, 'update_item_group', {
+        id: 'nonexistent-group-id',
+        name: 'Updated',
+      });
+      assert.equal(missingGroupUpdate.isError, true);
+      assert.equal(JSON.parse(missingGroupUpdate.content[0]!.text).error.code, 'NOT_FOUND');
+
+      const missingGroupDelete = await callTool(app, 'delete_item_group', {
+        id: 'nonexistent-group-id',
+      });
+      assert.equal(missingGroupDelete.isError, true);
+      assert.equal(JSON.parse(missingGroupDelete.content[0]!.text).error.code, 'NOT_FOUND');
+
+      const mutuallyExclusiveCoverCreate = await callTool(app, 'create_item_group', {
+        name: 'Mechanical Keyboard',
+        itemIds: [kbBudget.id],
+        coverItemId: kbBudget.id,
+        coverImageUrl: 'https://example.com/kb.jpg',
+      });
+      assert.equal(mutuallyExclusiveCoverCreate.isError, true);
+      assert.equal(
+        JSON.parse(mutuallyExclusiveCoverCreate.content[0]!.text).error.code,
+        'VALIDATION_ERROR',
+      );
+
+      // create_item_group with member coverItemId
+      const createdGroupRes = await callTool(app, 'create_item_group', {
+        name: 'Mechanical Keyboard',
+        description: 'Pick any one depending on budget.',
+        itemIds: [kbMid.id, kbBudget.id],
+        coverItemId: kbBudget.id,
+      });
+      assert.equal(createdGroupRes.isError, undefined);
+      const createdGroup = createdGroupRes.structuredContent?.['group'] as {
+        id: string;
+        name: string;
+        description: string;
+        coverItemId: string | null;
+        coverImage: Record<string, unknown> | null;
+        itemIds: string[];
+        createdAt: string;
+        updatedAt: string;
+      };
+      assert.deepEqual(createdGroup, {
+        id: createdGroup.id,
+        name: 'Mechanical Keyboard',
+        description: 'Pick any one depending on budget.',
+        coverItemId: kbBudget.id,
+        coverImage: null,
+        itemIds: [kbBudget.id, kbMid.id].sort(),
+        createdAt: FIXED_NOW,
+        updatedAt: FIXED_NOW,
+      });
+
+      // create_item assigned directly to the group via groupId
+      const kbCompactRes = await callTool(app, 'create_item', {
+        name: 'Compact Keyboard',
+        price: { amount: 180, currency: 'USD' },
+        groupId: createdGroup.id,
+      });
+      assert.equal(kbCompactRes.isError, undefined);
+      const kbCompact = kbCompactRes.structuredContent?.['item'] as {
+        id: string;
+        groupId: string | null;
+      };
+      assert.equal(kbCompact.groupId, createdGroup.id);
+
+      const listedItems = (await callTool(app, 'list_items', {})).structuredContent?.['items'] as Array<{
+        id: string;
+        groupId: string | null;
+      }>;
+      assert.equal(listedItems.find((item) => item.id === kbBudget.id)?.groupId, createdGroup.id);
+      assert.equal(listedItems.find((item) => item.id === kbCompact.id)?.groupId, createdGroup.id);
+      assert.equal(listedItems.find((item) => item.id === kbPro.id)?.groupId, null);
+
+      const listedGroupsRes = await callTool(app, 'list_item_groups');
+      assert.equal(listedGroupsRes.isError, undefined);
+      assert.deepEqual(listedGroupsRes.structuredContent?.['groups'], [
+        {
+          ...createdGroup,
+          itemIds: [kbBudget.id, kbCompact.id, kbMid.id].sort(),
+        },
+      ]);
+
+      // update_item_group switches cover to external coverImageUrl (clears coverItemId)
+      const urlCoverRes = await callTool(app, 'update_item_group', {
+        id: createdGroup.id,
+        coverImageUrl: 'https://example.com/group-cover.jpg',
+        coverItemId: null,
+      });
+      assert.equal(urlCoverRes.isError, undefined);
+      const urlCoverGroup = urlCoverRes.structuredContent?.['group'] as {
+        coverItemId: string | null;
+        coverImage: Record<string, unknown> | null;
+      };
+      assert.equal(urlCoverGroup.coverItemId, null);
+      assert.deepEqual(urlCoverGroup.coverImage, {
+        kind: 'url',
+        url: 'https://example.com/group-cover.jpg',
+        width: null,
+        height: null,
+        bgColor: null,
+        contentBox: null,
+      });
+
+      // update_item_group clears coverImageUrl and restores member coverItemId
+      const itemCoverRes = await callTool(app, 'update_item_group', {
+        id: createdGroup.id,
+        coverImageUrl: null,
+        coverItemId: kbMid.id,
+      });
+      assert.equal(itemCoverRes.isError, undefined);
+      assert.equal(
+        (itemCoverRes.structuredContent?.['group'] as { coverItemId: string | null }).coverItemId,
+        kbMid.id,
+      );
+      assert.equal(
+        (itemCoverRes.structuredContent?.['group'] as { coverImage: unknown }).coverImage,
+        null,
+      );
+
+      // update_item rejects unknown groupId and clears coverItemId when cover member leaves group
+      const badUpdateGroupId = await callTool(app, 'update_item', {
+        id: kbMid.id,
+        groupId: 'nonexistent-group-id',
+      });
+      assert.equal(badUpdateGroupId.isError, true);
+      assert.equal(JSON.parse(badUpdateGroupId.content[0]!.text).error.code, 'VALIDATION_ERROR');
+
+      const detachedCoverItem = await callTool(app, 'update_item', {
+        id: kbMid.id,
+        groupId: null,
+      });
+      assert.equal(detachedCoverItem.isError, undefined);
+      assert.equal(
+        (detachedCoverItem.structuredContent?.['item'] as { groupId: string | null }).groupId,
+        null,
+      );
+
+      const afterCoverDetach = await callTool(app, 'get_item_group', { id: createdGroup.id });
+      assert.equal(afterCoverDetach.isError, undefined);
+      const afterCoverDetachGroup = afterCoverDetach.structuredContent?.['group'] as {
+        coverItemId: string | null;
+        itemIds: string[];
+      };
+      assert.equal(afterCoverDetachGroup.coverItemId, null);
+      assert.deepEqual(afterCoverDetachGroup.itemIds, [kbBudget.id, kbCompact.id].sort());
+
+      const nonMemberCoverUpdate = await callTool(app, 'update_item_group', {
+        id: createdGroup.id,
+        coverItemId: kbPro.id,
+      });
+      assert.equal(nonMemberCoverUpdate.isError, true);
+      assert.equal(
+        JSON.parse(nonMemberCoverUpdate.content[0]!.text).error.code,
+        'VALIDATION_ERROR',
+      );
+
+      const invalidExtraField = await callTool(app, 'update_item_group', {
+        id: createdGroup.id,
+        unexpected: true,
+      });
+      assert.equal(invalidExtraField.isError, true);
+      assert.ok(invalidExtraField.content[0]!.text.includes('Input validation error'));
+
+      // Single reserved member: all item & group reads/writes stay completely spoiler-free
+      const firstReservation = seedReservation(db, kbBudget.id);
+      const forbiddenTerms = [
+        'reservation',
+        'reserved',
+        'visitor',
+        'recovery',
+        firstReservation.visitorSessionId,
+        firstReservation.recoveryHash,
+      ];
+
+      assertNoSpoilerLeak(await callTool(app, 'list_item_groups'), forbiddenTerms);
+      assertNoSpoilerLeak(await callTool(app, 'get_item_group', { id: createdGroup.id }), forbiddenTerms);
+      assertNoSpoilerLeak(
+        await callTool(app, 'update_item_group', {
+          id: createdGroup.id,
+          description: 'Updated group note',
+          itemIds: [kbBudget.id, kbCompact.id, kbMid.id],
+        }),
+        forbiddenTerms,
+      );
+      assertNoSpoilerLeak(
+        await callTool(app, 'create_item', { name: 'Low-Profile Keyboard', groupId: createdGroup.id }),
+        forbiddenTerms,
+      );
+      assertNoSpoilerLeak(await callTool(app, 'list_items', { includeArchived: true }), forbiddenTerms);
+      assertNoSpoilerLeak(await callTool(app, 'get_item', { id: kbBudget.id }), forbiddenTerms);
+
+      // Second reserved item triggers GROUP_RESERVATION_CONFLICT with generic message and zero leaked details
+      const secondReservation = seedReservation(db, kbPro.id);
+      const conflictSensitiveTerms = [
+        kbBudget.id,
+        kbPro.id,
+        'Budget Keyboard',
+        'Pro Keyboard',
+        firstReservation.visitorSessionId,
+        firstReservation.recoveryHash,
+        secondReservation.visitorSessionId,
+        secondReservation.recoveryHash,
+      ];
+
+      const conflictUpdateItem = await callTool(app, 'update_item', {
+        id: kbPro.id,
+        groupId: createdGroup.id,
+      });
+      assert.equal(conflictUpdateItem.isError, true);
+      assert.deepEqual(JSON.parse(conflictUpdateItem.content[0]!.text), {
+        error: {
+          code: 'GROUP_RESERVATION_CONFLICT',
+          message: 'Cannot group items because multiple options are already reserved.',
+        },
+      });
+      assertNoSpoilerLeak(conflictUpdateItem, conflictSensitiveTerms);
+      assert.equal(
+        ((await callTool(app, 'get_item', { id: kbPro.id })).structuredContent?.['item'] as {
+          groupId: string | null;
+        }).groupId,
+        null,
+      );
+
+      const conflictCreateGroup = await callTool(app, 'create_item_group', {
+        name: 'Conflicting Group',
+        itemIds: [kbBudget.id, kbPro.id],
+      });
+      assert.equal(conflictCreateGroup.isError, true);
+      assert.deepEqual(JSON.parse(conflictCreateGroup.content[0]!.text), {
+        error: {
+          code: 'GROUP_RESERVATION_CONFLICT',
+          message: 'Cannot group items because multiple options are already reserved.',
+        },
+      });
+      assertNoSpoilerLeak(conflictCreateGroup, conflictSensitiveTerms);
+
+      const conflictUpdateGroup = await callTool(app, 'update_item_group', {
+        id: createdGroup.id,
+        itemIds: [kbBudget.id, kbPro.id],
+      });
+      assert.equal(conflictUpdateGroup.isError, true);
+      assert.deepEqual(JSON.parse(conflictUpdateGroup.content[0]!.text), {
+        error: {
+          code: 'GROUP_RESERVATION_CONFLICT',
+          message: 'Cannot group items because multiple options are already reserved.',
+        },
+      });
+      assertNoSpoilerLeak(conflictUpdateGroup, conflictSensitiveTerms);
+
+      const groupAfterConflict = (
+        (await callTool(app, 'get_item_group', { id: createdGroup.id })).structuredContent?.[
+          'group'
+        ] as { itemIds: string[] }
+      );
+      assert.equal(groupAfterConflict.itemIds.includes(kbPro.id), false);
+      assert.equal(groupAfterConflict.itemIds.includes(kbBudget.id), true);
+
+      // delete_item_group ungroups items without deleting items, altering reservations, or leaking spoilers
+      const deletedGroupRes = await callTool(app, 'delete_item_group', { id: createdGroup.id });
+      assert.equal(deletedGroupRes.isError, undefined);
+      assert.deepEqual(deletedGroupRes.structuredContent, { deleted: true, id: createdGroup.id });
+      assertNoSpoilerLeak(deletedGroupRes, forbiddenTerms);
+
+      const afterDeleteBudget = await callTool(app, 'get_item', { id: kbBudget.id });
+      assert.equal(afterDeleteBudget.isError, undefined);
+      assert.equal(
+        (afterDeleteBudget.structuredContent?.['item'] as { groupId: string | null }).groupId,
+        null,
+      );
+      const reservationRow = db
+        .prepare(`SELECT item_id, visitor_session_id FROM reservations WHERE item_id = ?`)
+        .get(kbBudget.id) as { item_id: string; visitor_session_id: string } | undefined;
+      assert.deepEqual(reservationRow, {
+        item_id: kbBudget.id,
+        visitor_session_id: firstReservation.visitorSessionId,
+      });
     } finally {
       await app.close();
       db.close();
