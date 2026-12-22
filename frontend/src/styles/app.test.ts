@@ -72,4 +72,16 @@ describe('broadsheet CSS invariants (DESIGN.md §4, §5.2, §5.7, §5.10, §6, �
     expect(touchCss).toMatch(/\.link-btn\s*\{[^}]*min-height:\s*44px;/);
     expect(finePointerCss).toMatch(/\.link-btn\s*\{[^}]*min-height:\s*0;/);
   });
+
+  it('defines the Admin Ledger 1px midpoint-tick comb bracket with 14px tick-tip-to-photo gap', () => {
+    const cleaned = stripCssComments(appCss);
+    expect(cleaned).toMatch(/\.ledger-shell::before\s*\{[^}]*left:\s*56px;[^}]*z-index:\s*1;/);
+    expect(cleaned).toMatch(/\.ledger-group-cluster \.ledger-row\s*\{[^}]*grid-template-columns:\s*69px 64px minmax\(0, 1fr\);/);
+    expect(cleaned).toMatch(/\.ledger-group-cluster \.ledger-row::before\s*\{[^}]*left:\s*62px;[^}]*width:\s*1px;/);
+    expect(cleaned).toMatch(/\.ledger-group-cluster \.ledger-row:first-child::before\s*\{[^}]*top:\s*50%;/);
+    expect(cleaned).toMatch(/\.ledger-group-cluster \.ledger-row:last-child::before\s*\{[^}]*bottom:\s*50%;/);
+    expect(cleaned).toMatch(/\.ledger-group-cluster \.ledger-row::after\s*\{[^}]*left:\s*62px;[^}]*top:\s*50%;[^}]*width:\s*7px;[^}]*height:\s*1px;/);
+    expect(cleaned).toMatch(/\.ledger-group-cluster \.ledger-row\s*\{[^}]*grid-template-columns:\s*69px 64px minmax\(0, 1fr\) 136px 104px auto;[^}]*column-gap:\s*14px;/);
+    expect(cleaned).toMatch(/\.conflict-banner\s*\{[^}]*border-left:\s*4px solid var\(--vermilion\);/);
+  });
 });

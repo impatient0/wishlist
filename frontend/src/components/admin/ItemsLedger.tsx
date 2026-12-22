@@ -1,10 +1,15 @@
-import type { AdminItemDto } from '../../lib/api';
-import type { LedgerStatusTab } from '../../lib/adminState';
+import type { AdminItemDto, AdminItemGroupDto } from '../../lib/api';
+import {
+  buildAdminLedgerEntries,
+  findAutoCoverItem,
+  type LedgerStatusTab,
+} from '../../lib/adminState';
 import { ALL_TAG } from '../../lib/viewState';
 import {
   extractSafeShopLink,
   formatItemNumber,
   formatMoney,
+  formatPriceRange,
   formatShortDate,
 } from '../../lib/format';
 import { getDictionary } from '../../lib/i18n';
@@ -14,6 +19,8 @@ import { AdminThumbnail } from './AdminThumbnail';
 interface ItemsLedgerProps {
   locale: Locale;
   items: readonly AdminItemDto[];
+  catalogItems: readonly AdminItemDto[];
+  groups: readonly AdminItemGroupDto[];
   allTags: readonly string[];
   loading: boolean;
   error: string | null;
@@ -26,15 +33,20 @@ interface ItemsLedgerProps {
   onTagChange: (tag: string) => void;
   onSearchChange: (query: string) => void;
   onNewItem: () => void;
+  onNewGroup: () => void;
   onEditItem: (item: AdminItemDto) => void;
+  onEditGroup: (group: AdminItemGroupDto) => void;
+  onDeleteGroup: (group: AdminItemGroupDto) => void;
   onArchiveToggle: (item: AdminItemDto) => void;
   onDeleteItem: (item: AdminItemDto) => void;
 }
 
-// DESIGN.md §5.3 & ADR 0004: spoiler-free planner ledger for items (zero reservation data).
+// DESIGN.md §5.3 & ADRs 0004/0009: spoiler-free planner ledger with adjacent grouped rows and 1px comb bracket.
 export function ItemsLedger({
   locale,
   items,
+  catalogItems,
+  groups,
   allTags,
   loading,
   error,
@@ -47,11 +59,125 @@ export function ItemsLedger({
   onTagChange,
   onSearchChange,
   onNewItem,
+  onNewGroup,
   onEditItem,
+  onEditGroup,
+  onDeleteGroup,
   onArchiveToggle,
   onDeleteItem,
 }: ItemsLedgerProps) {
   const dict = getDictionary(locale);
+  const includeEmptyGroups =
+    statusTab !== 'archived' && selectedTag === ALL_TAG && searchQuery.trim().length === 0;
+  const entries = buildAdminLedgerEntries(items, groups, includeEmptyGroups);
+  const catalogById = new Map(catalogItems.map((item) => [item.id, item]));
+
+  let rowCounter = 0;
+
+  const renderItemRow = (item: AdminItemDto, showCoverChip: boolean) => {
+    rowCounter += 1;
+    const num = rowCounter;
+    const archived = item.archivedAt !== null;
+    const pending = pendingItemIds.has(item.id);
+    const shopLink = extractSafeShopLink(item.link);
+
+    return (
+      <div key={item.id} className="ledger-row" role="row">
+        <div className="ledger-num t-mono text-[13px] t-ink2" role="cell">
+          {formatItemNumber(num)}
+        </div>
+
+        <div className="ledger-thumb-cell" role="cell">
+          <AdminThumbnail
+            imageUrl={item.image?.url ?? null}
+            alt={item.name}
+            catalogNumber={num}
+          />
+        </div>
+
+        <div className="ledger-main" role="cell">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span
+              className={`t-display text-[20px] break-words ${
+                archived ? 'ledger-title-archived' : ''
+              }`}
+            >
+              {item.name}
+            </span>
+            {showCoverChip ? (
+              <span className="cover-chip">{dict.adminGroupCoverChip}</span>
+            ) : null}
+            {archived ? (
+              <span className="t-label t-verm">{dict.adminArchivedBadge}</span>
+            ) : null}
+          </div>
+
+          {item.tags.length > 0 || shopLink ? (
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 mt-1">
+              {item.tags.length > 0 ? (
+                <span className="text-[12px] font-bold t-ink2 tracking-[0.02em]">
+                  {item.tags.map((tag) => `#${tag}`).join(' · ')}
+                </span>
+              ) : null}
+              {shopLink ? (
+                <a
+                  href={shopLink.href}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="link link-plain link-inline t-label t-ink2"
+                >
+                  {shopLink.host} ↗
+                </a>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="ledger-meta" role="presentation">
+          <div className="ledger-price" role="cell">
+            {item.price !== null ? (
+              <span className="t-mono font-bold text-[14px] whitespace-nowrap">
+                {formatMoney(item.price.amount, item.price.currency, locale)}
+              </span>
+            ) : (
+              <span className="t-label t-ink2 whitespace-nowrap">{dict.anyBudget}</span>
+            )}
+          </div>
+
+          <div className="ledger-updated t-mono text-[13px] t-ink2 whitespace-nowrap" role="cell">
+            {formatShortDate(item.updatedAt, locale)}
+          </div>
+        </div>
+
+        <div className="ledger-actions" role="cell">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={pending}
+            onClick={() => onEditItem(item)}
+          >
+            {dict.adminEdit}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={pending}
+            onClick={() => onArchiveToggle(item)}
+          >
+            {archived ? dict.adminRestore : dict.adminArchive}
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            disabled={pending}
+            onClick={() => onDeleteItem(item)}
+          >
+            {dict.adminDelete}
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <section>
@@ -92,6 +218,9 @@ export function ItemsLedger({
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}
           />
+          <button type="button" className="btn btn-secondary" onClick={onNewGroup}>
+            {dict.adminNewGroup}
+          </button>
           <button type="button" className="btn btn-primary" onClick={onNewItem}>
             {dict.adminNewItem}
           </button>
@@ -135,9 +264,9 @@ export function ItemsLedger({
             {dict.retry}
           </button>
         </div>
-      ) : loading && items.length === 0 ? (
+      ) : loading && entries.length === 0 ? (
         <p className="italic t-ink2 py-10 text-center">{dict.loading}</p>
-      ) : items.length === 0 ? (
+      ) : entries.length === 0 ? (
         <div className="ledger-shell py-12 px-6 pl-[72px]">
           <p className="italic t-ink2">
             {statusTab === 'archived' ? dict.adminEmptyArchived : dict.adminEmptyItems}
@@ -162,103 +291,77 @@ export function ItemsLedger({
             </span>
           </div>
 
-          {items.map((item, idx) => {
-            const archived = item.archivedAt !== null;
-            const pending = pendingItemIds.has(item.id);
-            const shopLink = extractSafeShopLink(item.link);
-            const num = idx + 1;
+          {entries.map((entry) => {
+            if (entry.kind === 'item') {
+              return renderItemRow(entry.item, false);
+            }
+
+            const { group, items: groupItems } = entry;
+            const selectedCoverItem =
+              group.coverItemId !== null ? (catalogById.get(group.coverItemId) ?? null) : null;
+            const autoCoverItem =
+              group.coverImage === null && group.coverItemId === null
+                ? findAutoCoverItem(groupItems)
+                : null;
+            const coverSummary =
+              group.coverImage !== null
+                ? dict.adminGroupCoverCustomSummary
+                : selectedCoverItem !== null
+                  ? dict.adminGroupCoverItemSummary(selectedCoverItem.name)
+                  : dict.adminGroupCoverAutoSummary;
+            const priceRange =
+              groupItems.length > 0
+                ? formatPriceRange(
+                    groupItems.map((member) => ({ price: member.price, convertedPrice: null })),
+                    locale,
+                  )
+                : null;
 
             return (
-              <div key={item.id} className="ledger-row" role="row">
-                <div className="ledger-num t-mono text-[13px] t-ink2" role="cell">
-                  {formatItemNumber(num)}
-                </div>
-
-                <div className="ledger-thumb-cell" role="cell">
-                  <AdminThumbnail
-                    imageUrl={item.image?.url ?? null}
-                    alt={item.name}
-                    catalogNumber={num}
-                  />
-                </div>
-
-                <div className="ledger-main" role="cell">
-                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <span
-                      className={`t-display text-[20px] break-words ${
-                        archived ? 'ledger-title-archived' : ''
-                      }`}
-                    >
-                      {item.name}
-                    </span>
-                    {archived ? (
-                      <span className="t-label t-verm">{dict.adminArchivedBadge}</span>
-                    ) : null}
+              <div key={`group-${group.id}`} className="ledger-group-cluster" role="rowgroup">
+                <div className="ledger-group-header" role="row">
+                  <div className="ledger-num t-mono t-verm text-[12px] font-bold" role="cell">
+                    §
                   </div>
-
-                  {item.tags.length > 0 || shopLink ? (
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 mt-1">
-                      {item.tags.length > 0 ? (
-                        <span className="text-[12px] font-bold t-ink2 tracking-[0.02em]">
-                          {item.tags.map((tag) => `#${tag}`).join(' · ')}
-                        </span>
-                      ) : null}
-                      {shopLink ? (
-                        <a
-                          href={shopLink.href}
-                          target="_blank"
-                          rel="noreferrer noopener"
-                          className="link link-plain link-inline t-label t-ink2"
-                        >
-                          {shopLink.host} ↗
-                        </a>
-                      ) : null}
+                  <div className="ledger-group-header-main" role="cell">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="t-label t-verm">{dict.adminGroupTag}</span>
+                      <span className="t-display text-[20px] break-words">{group.name}</span>
+                      <span className="t-mono t-ink2 text-[12px]">
+                        {dict.optionsCount(groupItems.length)}
+                        {priceRange !== null ? ` · ${priceRange}` : ''} · {coverSummary}
+                      </span>
                     </div>
-                  ) : null}
+                  </div>
+                  <div className="ledger-group-header-actions" role="cell">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => onEditGroup(group)}
+                    >
+                      {dict.adminEditGroup}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => onDeleteGroup(group)}
+                    >
+                      {dict.adminDelete}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="ledger-meta" role="presentation">
-                  <div className="ledger-price" role="cell">
-                    {item.price !== null ? (
-                      <span className="t-mono font-bold text-[14px] whitespace-nowrap">
-                        {formatMoney(item.price.amount, item.price.currency, locale)}
-                      </span>
-                    ) : (
-                      <span className="t-label t-ink2 whitespace-nowrap">{dict.anyBudget}</span>
+                {groupItems.length > 0 ? (
+                  <div className="ledger-group-bracket-wrap">
+                    {groupItems.map((member) =>
+                      renderItemRow(
+                        member,
+                        (group.coverImage === null && group.coverItemId === member.id) ||
+                          autoCoverItem?.id === member.id,
+                      ),
                     )}
                   </div>
-
-                  <div className="ledger-updated t-mono text-[13px] t-ink2 whitespace-nowrap" role="cell">
-                    {formatShortDate(item.updatedAt, locale)}
-                  </div>
-                </div>
-
-                <div className="ledger-actions" role="cell">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={pending}
-                    onClick={() => onEditItem(item)}
-                  >
-                    {dict.adminEdit}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={pending}
-                    onClick={() => onArchiveToggle(item)}
-                  >
-                    {archived ? dict.adminRestore : dict.adminArchive}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    disabled={pending}
-                    onClick={() => onDeleteItem(item)}
-                  >
-                    {dict.adminDelete}
-                  </button>
-                </div>
+                ) : null}
               </div>
             );
           })}

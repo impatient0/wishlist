@@ -6,10 +6,12 @@ import {
   updateAdminItem,
   uploadAdminItemImage,
   type AdminItemDto,
+  type AdminItemGroupDto,
   type CreateItemInput,
   type UpdateItemInput,
 } from '../../lib/api';
 import {
+  isGroupReservationConflictError,
   isUnauthorizedError,
   itemToFormValues,
   parseTagsInput,
@@ -25,6 +27,7 @@ import { ModalDialog } from '../ModalDialog';
 
 interface ItemFormModalProps {
   initialItem: AdminItemDto | null;
+  groups: readonly AdminItemGroupDto[];
   currencyOptions: readonly string[];
   locale: Locale;
   onClose: () => void;
@@ -57,6 +60,7 @@ function mapFieldError(code: ItemFieldErrorCode | undefined, dict: Dictionary): 
 // DESIGN.md §5.9 & §5.10: --paper modal slip with Oxford rule, upload/paste & URL image tabs.
 export function ItemFormModal({
   initialItem,
+  groups,
   currencyOptions,
   locale,
   onClose,
@@ -78,6 +82,7 @@ export function ItemFormModal({
   const [imageError, setImageError] = useState<string | null>(null);
   const [urlPreviewBroken, setUrlPreviewBroken] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [groupConflictError, setGroupConflictError] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -195,6 +200,7 @@ export function ItemFormModal({
     }
 
     setErrors({});
+    setGroupConflictError(false);
     setSubmitError(null);
     setImageError(null);
     setSubmitting(true);
@@ -214,6 +220,10 @@ export function ItemFormModal({
       setSubmitting(false);
       if (isUnauthorizedError(err)) {
         onUnauthorized();
+        return;
+      }
+      if (isGroupReservationConflictError(err)) {
+        setGroupConflictError(true);
         return;
       }
       setSubmitError(err instanceof ApiError ? err.message : dict.actionFailed);
@@ -444,6 +454,36 @@ export function ItemFormModal({
           </div>
 
           <div>
+            <label htmlFor="item-group" className="t-label block mb-1.5">
+              {dict.adminItemGroupLabel}
+            </label>
+            <div className="select-wrap">
+              <select
+                id="item-group"
+                className={`field select-field ${groupConflictError ? 'field-error' : ''}`}
+                value={values.groupId}
+                onChange={(event) => {
+                  setGroupConflictError(false);
+                  setValues((prev) => ({ ...prev, groupId: event.target.value }));
+                }}
+              >
+                <option value="">{dict.adminGroupNone}</option>
+                {groups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+              <span className="select-glyph" aria-hidden="true">
+                ▾
+              </span>
+            </div>
+            {groups.length === 0 ? (
+              <p className="text-[12px] t-ink2 mt-1">{dict.adminItemGroupEmptyHint}</p>
+            ) : null}
+          </div>
+
+          <div>
             <span className="t-label block mb-1.5">{dict.adminImageSectionLabel}</span>
             <div className="tabs tabs-sm mb-3" role="tablist">
               <button
@@ -593,6 +633,13 @@ export function ItemFormModal({
               </p>
             ) : null}
           </div>
+
+          {groupConflictError ? (
+            <div className="conflict-banner" role="alert">
+              <div className="t-label t-verm mb-1">409 · GROUP_RESERVATION_CONFLICT</div>
+              <div>☞ {dict.adminGroupConflictError}</div>
+            </div>
+          ) : null}
 
           {submitError ? (
             <p className="t-verm text-[14px]" role="alert">

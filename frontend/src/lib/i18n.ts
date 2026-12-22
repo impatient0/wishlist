@@ -223,6 +223,40 @@ export interface Dictionary {
   readonly adminColUpdated: string;
   readonly adminColActions: string;
   readonly adminSignedOutToast: string;
+  readonly adminNewGroup: string;
+  readonly adminCreateGroupTitle: string;
+  readonly adminEditGroup: string;
+  readonly adminGroupTag: string;
+  readonly adminGroupNameLabel: string;
+  readonly adminGroupDescLabel: string;
+  readonly adminGroupMembersLabel: string;
+  readonly adminGroupMembersFilter: string;
+  readonly adminGroupMembersEmpty: string;
+  readonly adminGroupInOther: (name: string) => string;
+  readonly adminGroupCoverLabel: string;
+  readonly adminGroupCoverModeAuto: string;
+  readonly adminGroupCoverModeItem: string;
+  readonly adminGroupCoverModeCustom: string;
+  readonly adminGroupCoverAutoSummary: string;
+  readonly adminGroupCoverAutoHint: (name: string) => string;
+  readonly adminGroupCoverAutoNoPhoto: string;
+  readonly adminGroupCoverItemSummary: (name: string) => string;
+  readonly adminGroupCoverItemEmpty: string;
+  readonly adminGroupCoverCustomSummary: string;
+  readonly adminGroupCoverChip: string;
+  readonly adminGroupCoverRemove: string;
+  readonly adminGroupCoverUploadFailedAfterSave: string;
+  readonly adminGroupCoverClearFailedAfterSave: string;
+  readonly adminGroupConflictError: string;
+  readonly adminGroupDeleteHead: string;
+  readonly adminGroupDeleteBody: (name: string) => string;
+  readonly adminGroupDeleteConfirm: string;
+  readonly adminGroupCreatedToast: string;
+  readonly adminGroupSavedToast: string;
+  readonly adminGroupDeletedToast: string;
+  readonly adminItemGroupLabel: string;
+  readonly adminGroupNone: string;
+  readonly adminItemGroupEmptyHint: string;
 }
 
 const RU: Dictionary = {
@@ -446,6 +480,45 @@ const RU: Dictionary = {
   adminColUpdated: 'Обновлён',
   adminColActions: 'Действия',
   adminSignedOutToast: 'ВЫ ВЫШЛИ ИЗ СИСТЕМЫ',
+  adminNewGroup: '+ Новая группа',
+  adminCreateGroupTitle: 'Новая группа выбора',
+  adminEditGroup: 'Настроить группу',
+  adminGroupTag: 'Группа выбора',
+  adminGroupNameLabel: 'Название группы',
+  adminGroupDescLabel: 'Общее примечание для друзей',
+  adminGroupMembersLabel: 'Подарки в группе',
+  adminGroupMembersFilter: 'Найти подарок…',
+  adminGroupMembersEmpty: 'Подарков пока нет.',
+  adminGroupInOther: (name) => `В группе: «${name}»`,
+  adminGroupCoverLabel: 'Обложка (для одиночной карточки)',
+  adminGroupCoverModeAuto: 'Авто (последний)',
+  adminGroupCoverModeItem: 'Из вариантов',
+  adminGroupCoverModeCustom: 'Загрузить / URL',
+  adminGroupCoverAutoSummary: 'Обложка: авто (последний созданный)',
+  adminGroupCoverAutoHint: (name) => `Автоматически используется последнее созданное фото: «${name}».`,
+  adminGroupCoverAutoNoPhoto:
+    'У выбранных вариантов пока нет фото — на витрине отобразится текстовая карточка.',
+  adminGroupCoverItemSummary: (name) => `Обложка: ${name}`,
+  adminGroupCoverItemEmpty: 'Добавьте хотя бы один подарок в группу, чтобы выбрать обложку.',
+  adminGroupCoverCustomSummary: 'Обложка: своё фото',
+  adminGroupCoverChip: 'Обложка',
+  adminGroupCoverRemove: 'Убрать обложку',
+  adminGroupCoverUploadFailedAfterSave:
+    'Группа сохранена, но обложка не загрузилась. Попробуйте другой файл.',
+  adminGroupCoverClearFailedAfterSave:
+    'Группа сохранена, но не удалось удалить обложку. Попробуйте ещё раз.',
+  adminGroupConflictError:
+    'Нельзя объединить эти подарки в одну группу: среди них уже забронировано больше одного. Инвариант «не более одного подарка из группы» защищает вас от дублей.',
+  adminGroupDeleteHead: 'Удалить группу?',
+  adminGroupDeleteBody: (name) =>
+    `Группа «${name}» будет удалена. Входящие в неё подарки станут отдельными позициями и не будут удалены.`,
+  adminGroupDeleteConfirm: 'Удалить группу',
+  adminGroupCreatedToast: 'ГРУППА СОЗДАНА',
+  adminGroupSavedToast: 'НАСТРОЙКИ ГРУППЫ СОХРАНЕНЫ',
+  adminGroupDeletedToast: 'ГРУППА УДАЛЕНА · ПОДАРКИ СОХРАНЕНЫ',
+  adminItemGroupLabel: 'Группа выбора (необязательно)',
+  adminGroupNone: 'Без группы',
+  adminItemGroupEmptyHint: 'Группы создаются кнопкой «+ Новая группа» в списке подарков.',
 };
 
 const EN: Dictionary = {
@@ -668,6 +741,45 @@ const EN: Dictionary = {
   adminColUpdated: 'Updated',
   adminColActions: 'Actions',
   adminSignedOutToast: 'SIGNED OUT',
+  adminNewGroup: '+ New group',
+  adminCreateGroupTitle: 'New choice group',
+  adminEditGroup: 'Edit group',
+  adminGroupTag: 'Choice group',
+  adminGroupNameLabel: 'Group title',
+  adminGroupDescLabel: 'Shared note for friends',
+  adminGroupMembersLabel: 'Gifts in this group',
+  adminGroupMembersFilter: 'Filter gifts…',
+  adminGroupMembersEmpty: 'No gifts available yet.',
+  adminGroupInOther: (name) => `In: “${name}”`,
+  adminGroupCoverLabel: 'Cover image (single-cover mode)',
+  adminGroupCoverModeAuto: 'Auto (last created)',
+  adminGroupCoverModeItem: 'Pick from options',
+  adminGroupCoverModeCustom: 'Upload / URL',
+  adminGroupCoverAutoSummary: 'Cover: auto (last created)',
+  adminGroupCoverAutoHint: (name) => `Automatically uses the last created item’s photo: “${name}”.`,
+  adminGroupCoverAutoNoPhoto:
+    'None of the selected options have a photo yet — a typographic card will be shown.',
+  adminGroupCoverItemSummary: (name) => `Cover: ${name}`,
+  adminGroupCoverItemEmpty: 'Add at least one gift to this group to pick a cover option.',
+  adminGroupCoverCustomSummary: 'Cover: custom image',
+  adminGroupCoverChip: 'Cover',
+  adminGroupCoverRemove: 'Remove cover',
+  adminGroupCoverUploadFailedAfterSave:
+    'Group saved, but cover upload failed. Please try another file.',
+  adminGroupCoverClearFailedAfterSave:
+    'Group saved, but removing the cover failed. Please try again.',
+  adminGroupConflictError:
+    'Cannot combine these items into one group because more than one is already reserved. The at-most-one invariant prevents duplicate gifts.',
+  adminGroupDeleteHead: 'Delete this group?',
+  adminGroupDeleteBody: (name) =>
+    `The group “${name}” will be removed. Its member gifts will be ungrouped and will NOT be deleted.`,
+  adminGroupDeleteConfirm: 'Delete group',
+  adminGroupCreatedToast: 'GROUP CREATED',
+  adminGroupSavedToast: 'GROUP SETTINGS SAVED',
+  adminGroupDeletedToast: 'GROUP DELETED · GIFTS KEPT',
+  adminItemGroupLabel: 'Choice group (optional)',
+  adminGroupNone: 'None',
+  adminItemGroupEmptyHint: 'Create a group using “+ New group” in the gifts ledger.',
 };
 
 export const DICTIONARIES: Record<Locale, Dictionary> = {

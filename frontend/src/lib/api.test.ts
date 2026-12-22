@@ -1,11 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ApiError,
+  createAdminGroup,
+  deleteAdminGroup,
   deleteAdminItem,
+  deleteGroupCover,
   fetchAdminItems,
   fetchAdminSession,
   fetchAdminViewPreview,
   fetchPublicView,
+  listAdminGroups,
+  updateAdminGroup,
   uploadAdminItemImage,
+  uploadGroupCover,
 } from './api';
 
 describe('fetchPublicView', () => {
@@ -167,5 +174,81 @@ describe('admin API helpers', () => {
       credentials: 'same-origin',
       signal: controller.signal,
     });
+  });
+
+  it('calls all admin group CRUD and cover endpoints with same-origin credentials', async () => {
+    const fetchMock = stubOkJson();
+    const controller = new AbortController();
+
+    await listAdminGroups(controller.signal);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/admin/groups', {
+      method: 'GET',
+      credentials: 'same-origin',
+      signal: controller.signal,
+    });
+
+    await createAdminGroup({ name: 'Keyboards', itemIds: ['a', 'b'] });
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/admin/groups', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Keyboards', itemIds: ['a', 'b'] }),
+    });
+
+    await updateAdminGroup('grp 1', { coverItemId: 'a' });
+    expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/admin/groups/grp%201', {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ coverItemId: 'a' }),
+    });
+
+    await deleteAdminGroup('grp 1');
+    expect(fetchMock).toHaveBeenNthCalledWith(4, '/api/admin/groups/grp%201', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+
+    const coverFile = new File(['img'], 'cover.webp', { type: 'image/webp' });
+    await uploadGroupCover('grp 1', coverFile);
+    const [uploadUrl, uploadInit] = fetchMock.mock.calls[4]!;
+    expect(uploadUrl).toBe('/api/admin/groups/grp%201/cover');
+    expect(uploadInit?.method).toBe('POST');
+    expect(uploadInit?.credentials).toBe('same-origin');
+    const formData = uploadInit?.body as FormData;
+    const uploaded = formData.get('file') as File;
+    expect(uploaded.name).toBe('cover.webp');
+
+    await deleteGroupCover('grp 1');
+    expect(fetchMock).toHaveBeenNthCalledWith(6, '/api/admin/groups/grp%201/cover', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+  });
+
+  it('surfaces 409 GROUP_RESERVATION_CONFLICT errors cleanly via ApiError', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () => {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 'GROUP_RESERVATION_CONFLICT',
+              message: 'Cannot group multiple reserved items',
+            },
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
+
+    await expect(createAdminGroup({ name: 'Conflict', itemIds: ['a', 'b'] })).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 409,
+      code: 'GROUP_RESERVATION_CONFLICT',
+    });
+    await expect(updateAdminGroup('grp-1', { itemIds: ['a', 'b'] })).rejects.toBeInstanceOf(
+      ApiError,
+    );
   });
 });

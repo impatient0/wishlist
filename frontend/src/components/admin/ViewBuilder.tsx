@@ -5,6 +5,7 @@ import {
   fetchAdminViewPreview,
   updateAdminView,
   type AdminItemDto,
+  type AdminItemGroupDto,
   type PreviewItemDto,
   type ViewConfigDto,
 } from '../../lib/api';
@@ -34,6 +35,7 @@ import { AdminThumbnail } from './AdminThumbnail';
 interface ViewBuilderProps {
   initialView: ViewConfigDto | null;
   activeCatalog: readonly AdminItemDto[];
+  groups: readonly AdminItemGroupDto[];
   fxRates: Record<string, number>;
   currencyOptions: readonly string[];
   locale: Locale;
@@ -66,6 +68,7 @@ function mapViewFieldError(code: ViewFieldErrorCode | undefined, dict: Dictionar
 export function ViewBuilder({
   initialView,
   activeCatalog,
+  groups,
   fxRates,
   currencyOptions,
   locale,
@@ -76,6 +79,10 @@ export function ViewBuilder({
 }: ViewBuilderProps) {
   const dict = getDictionary(locale);
   const defaultCurrency = currencyOptions[0] ?? 'RUB';
+  const groupNameById = useMemo(
+    () => new Map(groups.map((group) => [group.id, group.name])),
+    [groups],
+  );
 
   const [savedView, setSavedView] = useState<ViewConfigDto | null>(initialView);
   const [values, setValues] = useState<ViewFormValues>(() =>
@@ -176,12 +183,15 @@ export function ViewBuilder({
     if (q.length === 0) {
       return activeCatalog;
     }
-    return activeCatalog.filter(
-      (item) =>
+    return activeCatalog.filter((item) => {
+      const groupName = item.groupId !== null ? (groupNameById.get(item.groupId) ?? '') : '';
+      return (
         item.name.toLowerCase().includes(q) ||
-        item.tags.some((tag) => tag.toLowerCase().includes(q)),
-    );
-  }, [activeCatalog, overrideFilter]);
+        item.tags.some((tag) => tag.toLowerCase().includes(q)) ||
+        groupName.toLowerCase().includes(q)
+      );
+    });
+  }, [activeCatalog, overrideFilter, groupNameById]);
 
   const includedSet = useMemo(() => new Set(values.includedItemIds), [values.includedItemIds]);
   const excludedSet = useMemo(() => new Set(values.excludedItemIds), [values.excludedItemIds]);
@@ -501,11 +511,18 @@ export function ViewBuilder({
                 {filteredCatalog.map((item) => {
                   const pinned = includedSet.has(item.id);
                   const excluded = excludedSet.has(item.id);
+                  const groupName =
+                    item.groupId !== null ? (groupNameById.get(item.groupId) ?? null) : null;
 
                   return (
                     <div key={item.id} className="override-row">
                       <div className="min-w-0 flex-1">
-                        <div className="text-[15px] font-bold truncate">{item.name}</div>
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-[15px] font-bold break-words">{item.name}</span>
+                          {groupName !== null ? (
+                            <span className="group-badge">§ {groupName}</span>
+                          ) : null}
+                        </div>
                         <div className="flex flex-wrap items-baseline gap-x-2 text-[12px] t-ink2">
                           {item.price !== null ? (
                             <span className="t-mono">
@@ -632,7 +649,11 @@ export function ViewBuilder({
             <p className="italic t-ink2 py-6">{dict.adminViewPreviewEmpty}</p>
           ) : (
             <div className="preview-list">
-              {previewItems.map((item, idx) => (
+              {previewItems.map((item, idx) => {
+                const groupName =
+                  item.groupId !== null ? (groupNameById.get(item.groupId) ?? null) : null;
+
+                return (
                 <div key={item.id} className="preview-row">
                   <span className="preview-num t-mono text-[12px] t-ink2">
                     {formatItemNumber(idx + 1)}
@@ -645,8 +666,13 @@ export function ViewBuilder({
                     />
                   </div>
                   <div className="preview-body">
-                    <div className="t-display text-[20px] leading-snug break-words">
-                      {item.name}
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <span className="t-display text-[20px] leading-snug break-words">
+                        {item.name}
+                      </span>
+                      {groupName !== null ? (
+                        <span className="group-badge">§ {groupName}</span>
+                      ) : null}
                     </div>
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-0.5">
                       {item.price === null ? (
@@ -674,7 +700,8 @@ export function ViewBuilder({
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </aside>
