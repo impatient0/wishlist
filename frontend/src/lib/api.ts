@@ -20,7 +20,11 @@ export interface ItemImageDto {
   contentBox: ImageContentBoxDto | null;
 }
 
-export type ReservationStatus = 'available' | 'reserved_by_me' | 'reserved_by_other';
+export type ReservationStatus =
+  | 'available'
+  | 'reserved_by_me'
+  | 'reserved_by_other'
+  | 'reserved_by_me_sibling';
 
 export interface PublicItemDto {
   id: string;
@@ -31,7 +35,16 @@ export interface PublicItemDto {
   convertedPrice: MoneyDto | null;
   tags: string[];
   image: ItemImageDto | null;
+  groupId: string | null;
   reservationStatus: ReservationStatus;
+}
+
+export interface PublicItemGroupDto {
+  id: string;
+  name: string;
+  description: string;
+  coverItemId: string | null;
+  coverImage: ItemImageDto | null;
 }
 
 export interface PublicViewSummaryDto {
@@ -46,6 +59,7 @@ export interface PublicViewSummaryDto {
 export interface PublicViewResponse {
   view: PublicViewSummaryDto;
   items: PublicItemDto[];
+  groups: PublicItemGroupDto[];
   displayCurrency: string | null;
   fxUpdatedAt: string | null;
   hasVisitorSession: boolean;
@@ -55,6 +69,7 @@ export interface ReserveItemResponse {
   itemId: string;
   reservationStatus: 'reserved_by_me';
   recoveryCode?: string;
+  switchedFromItemId?: string;
 }
 
 export interface UnreserveItemResponse {

@@ -31,8 +31,20 @@ export interface Dictionary {
   readonly noPhoto: string;
   readonly reserve: string;
   readonly yours: string;
+  readonly yoursShort: string;
   readonly taken: string;
+  readonly takenShort: string;
+  readonly coveredShort: string;
+  readonly unavailableSibling: string;
+  readonly unavailableOther: string;
+  readonly optionsCount: (n: number) => string;
+  readonly optionLabel: (n: number) => string;
+  readonly pickOneHint: string;
   readonly cancel: string;
+  readonly pickAnother: string;
+  readonly switchOption: string;
+  readonly switching: string;
+  readonly backToPick: string;
   readonly reserving: string;
   readonly cancelling: string;
   readonly myCode: string;
@@ -77,7 +89,9 @@ export interface Dictionary {
   readonly rotated: string;
   readonly alreadyReserved: string;
   readonly reservedToast: string;
+  readonly switchedToast: string;
   readonly cancelledToast: string;
+  readonly keptToast: string;
   readonly fxUnavailable: string;
   readonly actionFailed: string;
   readonly openShop: (host: string) => string;
@@ -228,8 +242,20 @@ const RU: Dictionary = {
   noPhoto: 'Без фото',
   reserve: 'Забронировать',
   yours: 'Ваш подарок',
+  yoursShort: 'Ваш',
   taken: 'Забронировано',
+  takenShort: 'Занято',
+  coveredShort: 'Скрыто',
+  unavailableSibling: 'Скрыто вашей бронью',
+  unavailableOther: 'Недоступно',
+  optionsCount: (n) => `${n}\u00A0${pluralRu(n, 'вариант', 'варианта', 'вариантов')}`,
+  optionLabel: (n) => `Вариант ${n}`,
+  pickOneHint: 'Любой один вариант',
   cancel: 'Отменить бронь',
+  pickAnother: 'Выбрать другой вариант',
+  switchOption: 'Выбрать этот вариант',
+  switching: 'Меняем…',
+  backToPick: '← К моему выбору',
   reserving: 'Бронируем…',
   cancelling: 'Снимаем…',
   myCode: 'Мой код',
@@ -276,7 +302,9 @@ const RU: Dictionary = {
   rotated: 'НОВЫЙ КОД ВЫПУЩЕН · СТАРЫЙ БОЛЬШЕ НЕ ДЕЙСТВУЕТ',
   alreadyReserved: 'ЭТОТ ПОДАРОК УЖЕ КТО-ТО ЗАБРОНИРОВАЛ · СПИСОК ОБНОВЛЁН',
   reservedToast: 'БРОНЬ СОХРАНЕНА · ПОСМОТРЕТЬ В «МОИ БРОНИ»',
+  switchedToast: 'ВЫБОР ОБНОВЛЁН · СТАРАЯ БРОНЬ ЗАМЕНЕНА',
   cancelledToast: 'БРОНЬ ОТМЕНЕНА',
+  keptToast: 'ТЕКУЩАЯ БРОНЬ СОХРАНЕНА БЕЗ ИЗМЕНЕНИЙ',
   fxUnavailable: 'КОНВЕРТАЦИЯ ВРЕМЕННО НЕДОСТУПНА',
   actionFailed: 'НЕ УДАЛОСЬ ВЫПОЛНИТЬ ДЕЙСТВИЕ · ПОПРОБУЙТЕ СНОВА',
   openShop: (host) => `Открыть ${host} в новой вкладке`,
@@ -437,8 +465,20 @@ const EN: Dictionary = {
   noPhoto: 'No photo',
   reserve: 'Reserve',
   yours: 'Your gift',
+  yoursShort: 'Yours',
   taken: 'Reserved',
+  takenShort: 'Taken',
+  coveredShort: 'Covered',
+  unavailableSibling: 'Covered by your pick',
+  unavailableOther: 'Unavailable',
+  optionsCount: (n) => `${n}\u00A0${n === 1 ? 'option' : 'options'}`,
+  optionLabel: (n) => `Option ${n}`,
+  pickOneHint: 'Pick any one',
   cancel: 'Cancel reservation',
+  pickAnother: 'Pick another option',
+  switchOption: 'Switch to this option',
+  switching: 'Switching…',
+  backToPick: '← Back to my pick',
   reserving: 'Reserving…',
   cancelling: 'Cancelling…',
   myCode: 'My code',
@@ -484,7 +524,9 @@ const EN: Dictionary = {
   rotated: 'NEW CODE ISSUED · OLD ONE NO LONGER WORKS',
   alreadyReserved: 'SOMEONE ALREADY RESERVED THIS GIFT · LIST REFRESHED',
   reservedToast: 'RESERVED · VIEW IN “MY PICKS”',
+  switchedToast: 'SELECTION SWAPPED ATOMICALLY',
   cancelledToast: 'RESERVATION CANCELLED',
+  keptToast: 'EXISTING RESERVATION KEPT UNALTERED',
   fxUnavailable: 'CONVERSION TEMPORARILY UNAVAILABLE',
   actionFailed: 'ACTION FAILED · PLEASE TRY AGAIN',
   openShop: (host) => `Open ${host} in a new tab`,

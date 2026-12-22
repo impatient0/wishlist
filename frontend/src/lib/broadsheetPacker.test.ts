@@ -9,9 +9,59 @@ import {
   type LogicalColumns,
   type PackResult,
 } from './broadsheetPacker';
+import type { BroadsheetEntry, GroupBroadsheetEntry } from './viewState';
 
 // Construct test hex colours dynamically so design-lint's raw hex scan in src/ passes.
 const TEST_WHITE = `#${'FFFFFF'}`;
+
+function asEntries(items: readonly PublicItemDto[]): BroadsheetEntry[] {
+  return items.map((item) => ({ kind: 'single', id: item.id, item }));
+}
+
+function makeGroupEntry(
+  id: string,
+  panelCount: number,
+  mode: 'strip' | 'single-cover' | 'typo' = 'strip',
+): GroupBroadsheetEntry {
+  const items = Array.from({ length: Math.max(2, panelCount) }, (_, idx) =>
+    makeItem({
+      id: `${id}-opt-${idx}`,
+      groupId: id,
+      price: { amount: 200 + idx * 100, currency: 'USD' },
+    }),
+  );
+  const cover =
+    mode === 'strip'
+      ? ({ mode: 'strip', items: items.slice(0, Math.min(3, panelCount)) } as const)
+      : mode === 'single-cover'
+        ? ({
+            mode: 'single-cover',
+            image: {
+              kind: 'upload' as const,
+              url: `/uploads/${id}-cover.png`,
+              width: 1200,
+              height: 900,
+              bgColor: null,
+              contentBox: null,
+            },
+          } as const)
+        : ({ mode: 'typo' } as const);
+  return {
+    kind: 'group',
+    id,
+    group: {
+      id,
+      name: `Choice ${id}`,
+      description: 'Pick any one.',
+      coverItemId: null,
+      coverImage: cover.mode === 'single-cover' ? cover.image : null,
+    },
+    items,
+    cover,
+    tags: ['tech'],
+    reservationStatus: 'available',
+  };
+}
 
 function makeItem(overrides: Partial<PublicItemDto> & { id: string }): PublicItemDto {
   return {
@@ -29,6 +79,7 @@ function makeItem(overrides: Partial<PublicItemDto> & { id: string }): PublicIte
       bgColor: null,
       contentBox: null,
     },
+    groupId: null,
     reservationStatus: 'available',
     ...overrides,
   };
@@ -36,7 +87,7 @@ function makeItem(overrides: Partial<PublicItemDto> & { id: string }): PublicIte
 
 function rasterizeAndVerify(res: PackResult, expectedItemCount: number) {
   expect(res.placed).toHaveLength(expectedItemCount);
-  const seenIds = new Set(res.placed.map((p) => p.item.id));
+  const seenIds = new Set(res.placed.map((p) => `${p.entry.kind}:${p.entry.id}`));
   expect(seenIds.size).toBe(expectedItemCount);
 
   if (expectedItemCount === 0) {
@@ -137,7 +188,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
           });
         });
 
-        const res = packBroadsheet(items, cols, true);
+        const res = packBroadsheet(asEntries(items), cols, true);
         const { bottomGapArea } = rasterizeAndVerify(res, n);
 
         if (cols === 2) {
@@ -205,7 +256,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
       for (const cols of [2, 3, 4, 5, 6] as const) {
         for (const n of [1, 2, 3, 5, 7, 11, 14, 19]) {
           const items = Array.from({ length: n }, (_, i) => cohort.build(i));
-          const res = packBroadsheet(items, cols, true);
+          const res = packBroadsheet(asEntries(items), cols, true);
           rasterizeAndVerify(res, n);
           if (cols === 2) {
             for (const p of res.placed) {
@@ -223,7 +274,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
       makeItem({ id: 'solo-typo-1', image: null }),
       makeItem({ id: 'solo-typo-2', image: null }),
     ];
-    const typoRes = packBroadsheet(typoItems, 5, true);
+    const typoRes = packBroadsheet(asEntries(typoItems), 5, true);
     rasterizeAndVerify(typoRes, 2);
     expect(typoRes.placed[0]?.x).toBe(0);
     expect(typoRes.placed[0]?.w).toBe(2);
@@ -232,7 +283,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
     expect(typoRes.maxH).toBe(2);
 
     const photoItems = [makeItem({ id: 'solo-sq-1' }), makeItem({ id: 'solo-sq-2' })];
-    const photoRes = packBroadsheet(photoItems, 5, true);
+    const photoRes = packBroadsheet(asEntries(photoItems), 5, true);
     rasterizeAndVerify(photoRes, 2);
     expect(photoRes.placed[0]?.x).toBe(0);
     expect(photoRes.bottomGapArea).toBeGreaterThan(0);
@@ -305,36 +356,36 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
     });
 
     for (const cols of [3, 4, 5, 6] as const) {
-      const wideRes = packBroadsheet([wide], cols, true);
+      const wideRes = packBroadsheet(asEntries([wide]), cols, true);
       const wideP = wideRes.placed[0]!;
       expect(wideP.layoutVariant).toBe('stacked');
       expect((wideP.w === 3 && wideP.h === 2) || (wideP.w === 2 && wideP.h === 2)).toBe(true);
 
-      const tallRes = packBroadsheet([tall], cols, true);
+      const tallRes = packBroadsheet(asEntries([tall]), cols, true);
       const tallP = tallRes.placed[0]!;
       expect(
         (tallP.w === 3 && tallP.h === 2 && tallP.layoutVariant === 'split') ||
           (tallP.w === 2 && tallP.h === 4),
       ).toBe(true);
 
-      const sqRes = packBroadsheet([square], cols, true);
+      const sqRes = packBroadsheet(asEntries([square]), cols, true);
       const sqP = sqRes.placed[0]!;
       expect((sqP.w === 2 && sqP.h === 3) || (sqP.w === 4 && sqP.h === 2)).toBe(true);
 
-      const extRes = packBroadsheet([external], cols, true);
+      const extRes = packBroadsheet(asEntries([external]), cols, true);
       const extP = extRes.placed[0]!;
       expect((extP.w === 2 && extP.h === 3) || (extP.w === 4 && extP.h === 2)).toBe(true);
       expect(extP.w === 3 && extP.layoutVariant === 'split').toBe(false);
 
-      const npRes = packBroadsheet([noPhoto], cols, true);
+      const npRes = packBroadsheet(asEntries([noPhoto]), cols, true);
       const npP = npRes.placed[0]!;
       expect(npP.w).toBe(2);
       expect(npP.h).toBe(2);
     }
 
     // Mobile chooses h=2 for wide/photo-less and h=3 for tall portrait items.
-    const mobileRes = packBroadsheet([wide, tall, noPhoto], 2, false);
-    const byId = new Map(mobileRes.placed.map((p) => [p.item.id, p]));
+    const mobileRes = packBroadsheet(asEntries([wide, tall, noPhoto]), 2, false);
+    const byId = new Map(mobileRes.placed.map((p) => [p.entry.id, p]));
     expect(byId.get('wide-1')?.h).toBe(2);
     expect(byId.get('tall-1')?.h).toBe(3);
     expect(byId.get('np-1')?.h).toBe(2);
@@ -355,22 +406,26 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
       makeItem({ id: 't-c', description: desc, image: { kind: 'upload', url: '/u/tc.png', width: 580, height: 1000, bgColor: null, contentBox: null } }),
     ];
 
-    const res = packBroadsheet(items, 6, true);
+    const res = packBroadsheet(asEntries(items), 6, true);
     const { bottomGapArea } = rasterizeAndVerify(res, items.length);
     expect(bottomGapArea).toBe(0);
 
     let portraitInPortraitSlot = 0;
     let wideInLandscapeSlot = 0;
     for (const p of res.placed) {
-      if (p.item.id.startsWith('w-')) {
-        expect(p.w === 3 && p.layoutVariant === 'split', `${p.item.id} in 3x2 split`).toBe(false);
+      const single = p.entry.kind === 'single' ? p.entry.item : null;
+      if (!single) {
+        continue;
+      }
+      if (single.id.startsWith('w-')) {
+        expect(p.w === 3 && p.layoutVariant === 'split', `${single.id} in 3x2 split`).toBe(false);
         if ((p.w === 3 && p.layoutVariant === 'stacked') || (p.w === 2 && p.h === 2)) {
           wideInLandscapeSlot += 1;
         }
       }
-      if (p.item.id.startsWith('t-')) {
-        expect(p.w === 3 && p.layoutVariant === 'stacked', `${p.item.id} in 3x2 stacked`).toBe(false);
-        const slotAR = estimatePlateAspectRatio(p.item, 6, p.w, p.h, p.layoutVariant);
+      if (single.id.startsWith('t-')) {
+        expect(p.w === 3 && p.layoutVariant === 'stacked', `${single.id} in 3x2 stacked`).toBe(false);
+        const slotAR = estimatePlateAspectRatio(single, 6, p.w, p.h, p.layoutVariant);
         if (
           (p.w === 3 && p.layoutVariant === 'split') ||
           (p.w === 2 && (p.h === 4 || p.h === 3) && slotAR < 0.9)
@@ -378,15 +433,15 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
           portraitInPortraitSlot += 1;
         }
       }
-      if (p.item.id.startsWith('ext-')) {
-        expect(p.w === 3 && p.layoutVariant === 'split', `${p.item.id} in 3x2 split`).toBe(false);
+      if (single.id.startsWith('ext-')) {
+        expect(p.w === 3 && p.layoutVariant === 'split', `${single.id} in 3x2 split`).toBe(false);
       }
     }
 
     expect(wideInLandscapeSlot).toBe(3);
     expect(portraitInPortraitSlot).toBe(3);
     // At least one portrait item swaps ahead of ext-a into the row-0 3x2 split slot.
-    expect(res.placed.some((p) => p.item.id.startsWith('t-') && p.w === 3 && p.layoutVariant === 'split')).toBe(
+    expect(res.placed.some((p) => p.entry.id.startsWith('t-') && p.w === 3 && p.layoutVariant === 'split')).toBe(
       true,
     );
   });
@@ -400,7 +455,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
       }),
     );
 
-    const res = packBroadsheet(withDesc, 6, true);
+    const res = packBroadsheet(asEntries(withDesc), 6, true);
     const { bottomGapArea } = rasterizeAndVerify(res, withDesc.length);
     expect(bottomGapArea).toBe(0);
 
@@ -430,7 +485,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
         image: { kind: 'upload', url: `/u/bn-${i}.png`, width: 1000, height: 1000, bgColor: null, contentBox: null },
       }),
     );
-    const naturalRes = packBroadsheet(noDesc, 6, false);
+    const naturalRes = packBroadsheet(asEntries(noDesc), 6, false);
     rasterizeAndVerify(naturalRes, noDesc.length);
     expect(maxConsecutiveRunOnRow0(naturalRes)).toBeLessThan(3);
   });
@@ -497,7 +552,7 @@ describe('half-cell broadsheet skyline packer (DESIGN.md §4)', () => {
         const items = Array.from({ length: n }, (_, i) =>
           makeItem({ id: `cutmix-${cols}-${n}-${i}`, image: specs[i % specs.length]! }),
         );
-        const res = packBroadsheet(items, cols, true);
+        const res = packBroadsheet(asEntries(items), cols, true);
         const { bottomGapArea } = rasterizeAndVerify(res, n);
         if (cols === 2) {
           for (const p of res.placed) {
@@ -545,7 +600,7 @@ describe('content-box safe-trim packing and framing (DESIGN.md §4 & §5.4)', ()
     });
 
     for (const cols of [3, 4, 5, 6] as const) {
-      const cPlaced = packBroadsheet([centered], cols, true).placed[0]!;
+      const cPlaced = packBroadsheet(asEntries([centered]), cols, true).placed[0]!;
       expect(
         (cPlaced.w === 3 && cPlaced.h === 2 && cPlaced.layoutVariant === 'split') ||
           (cPlaced.w === 2 && cPlaced.h === 4),
@@ -554,7 +609,7 @@ describe('content-box safe-trim packing and framing (DESIGN.md §4 & §5.4)', ()
       expect(cPlaced.framing.matteColor).toBeNull();
       expect(cPlaced.framing.objectPosition).toBe('50% 50%');
 
-      const oPlaced = packBroadsheet([offCenter], cols, true).placed[0]!;
+      const oPlaced = packBroadsheet(asEntries([offCenter]), cols, true).placed[0]!;
       expect(
         (oPlaced.w === 3 && oPlaced.h === 2 && oPlaced.layoutVariant === 'split') ||
           (oPlaced.w === 2 && oPlaced.h === 4),
@@ -582,7 +637,7 @@ describe('content-box safe-trim packing and framing (DESIGN.md §4 & §5.4)', ()
     });
 
     for (const cols of [3, 4, 5, 6] as const) {
-      const placed = packBroadsheet([wideBar], cols, true).placed[0]!;
+      const placed = packBroadsheet(asEntries([wideBar]), cols, true).placed[0]!;
       expect(placed.layoutVariant).toBe('stacked');
       expect((placed.w === 3 && placed.h === 2) || (placed.w === 2 && placed.h === 2)).toBe(true);
       expect(placed.framing.fit).toBe('cover');
@@ -617,14 +672,14 @@ describe('content-box safe-trim packing and framing (DESIGN.md §4 & §5.4)', ()
     });
 
     for (const cols of [3, 4, 5, 6] as const) {
-      const vPlaced = packBroadsheet([sqVial], cols, true).placed[0]!;
+      const vPlaced = packBroadsheet(asEntries([sqVial]), cols, true).placed[0]!;
       expect(
         (vPlaced.w === 3 && vPlaced.h === 2 && vPlaced.layoutVariant === 'split') ||
           (vPlaced.w === 2 && vPlaced.h === 4),
       ).toBe(true);
       expect(vPlaced.framing.fit).toBe('cover');
 
-      const tPlaced = packBroadsheet([sqTester], cols, true).placed[0]!;
+      const tPlaced = packBroadsheet(asEntries([sqTester]), cols, true).placed[0]!;
       expect(tPlaced.layoutVariant).toBe('stacked');
       expect((tPlaced.w === 3 && tPlaced.h === 2) || (tPlaced.w === 2 && tPlaced.h === 2)).toBe(true);
       expect(tPlaced.framing.fit).toBe('cover');
@@ -775,11 +830,11 @@ describe('content-box safe-trim packing and framing (DESIGN.md §4 & §5.4)', ()
     });
 
     const mobileRes = packBroadsheet(
-      [wideCanvasTallVial, tallCanvasWideBar, sqVial, sqTester],
+      asEntries([wideCanvasTallVial, tallCanvasWideBar, sqVial, sqTester]),
       2,
       false,
     );
-    const byId = new Map(mobileRes.placed.map((p) => [p.item.id, p]));
+    const byId = new Map(mobileRes.placed.map((p) => [p.entry.id, p]));
     expect(byId.get('mob-vial-on-wide')?.h).toBe(3);
     expect(byId.get('mob-bar-on-tall')?.h).toBe(2);
     expect(byId.get('mob-sq-vial')?.h).toBe(3);
@@ -973,13 +1028,93 @@ describe('deterministic vintage ad visual recipes (DESIGN.md §5.2)', () => {
       image: { kind: 'upload', url: '/u/pt.png', width: 600, height: 1000, bgColor: null, contentBox: null },
     });
 
-    const widePlaced = packBroadsheet([wide], 4, true).placed[0]!;
-    const tallPlaced = packBroadsheet([tall], 4, true).placed[0]!;
+    const widePlaced = packBroadsheet(asEntries([wide]), 4, true).placed[0]!;
+    const tallPlaced = packBroadsheet(asEntries([tall]), 4, true).placed[0]!;
     expect(widePlaced.layoutVariant).toBe('stacked');
     expect((widePlaced.w === 3 && widePlaced.h === 2) || (widePlaced.w === 2 && widePlaced.h === 2)).toBe(true);
     expect(
       (tallPlaced.w === 3 && tallPlaced.h === 2 && tallPlaced.layoutVariant === 'split') ||
         (tallPlaced.w === 2 && tallPlaced.h === 4),
     ).toBe(true);
+  });
+});
+
+describe('Choice Card packing (ADR 0009 & DESIGN.md §4, §5.2)', () => {
+  it('prefers 4x2 (3-panel) and 3x2 (2-panel) stacked strips on desktop and strictly caps mobile Choice Cards at 2x3', () => {
+    const strip3 = makeGroupEntry('grp-3', 3, 'strip');
+    const strip2 = makeGroupEntry('grp-2', 2, 'strip');
+    const typoGroup = makeGroupEntry('grp-typo', 2, 'typo');
+
+    for (const cols of [3, 4, 5, 6] as const) {
+      const p3 = packBroadsheet([strip3], cols, true).placed[0]!;
+      expect(p3.w).toBe(4);
+      expect(p3.h).toBe(2);
+      expect(p3.layoutVariant).toBe('stacked');
+
+      const p2 = packBroadsheet([strip2], cols, true).placed[0]!;
+      expect(p2.w).toBe(3);
+      expect(p2.h).toBe(2);
+      expect(p2.layoutVariant).toBe('stacked');
+
+      const pt = packBroadsheet([typoGroup], cols, true).placed[0]!;
+      expect(pt.w).toBe(2);
+      expect(pt.h).toBe(2);
+    }
+
+    // Mobile hard constraint: never 2x4, always 2x3 for strips.
+    const mobile3 = packBroadsheet([strip3], 2, true).placed[0]!;
+    expect(mobile3.w).toBe(2);
+    expect(mobile3.h).toBe(3);
+
+    const mobile2 = packBroadsheet([strip2], 2, true).placed[0]!;
+    expect(mobile2.w).toBe(2);
+    expect(mobile2.h).toBe(3);
+
+    // Bottom-edge balancing stretches a companion wide single card instead of trimming the strip below 2x3.
+    const wideSingle: BroadsheetEntry = {
+      kind: 'single',
+      id: 'wide-companion',
+      item: makeItem({
+        id: 'wide-companion',
+        image: { kind: 'upload', url: '/u/w.png', width: 1920, height: 960, bgColor: null, contentBox: null },
+      }),
+    };
+    const balanced = packBroadsheet([strip3, wideSingle], 2, true);
+    rasterizeAndVerify(balanced, 2);
+    expect(balanced.bottomGapArea).toBe(0);
+    const byId = new Map(balanced.placed.map((p) => [p.entry.id, p]));
+    expect(byId.get('grp-3')?.h).toBe(3);
+    expect(byId.get('wide-companion')?.h).toBe(3);
+  });
+
+  it('packs mixed Choice Cards and single items with zero overlaps and zero internal holes across C=2..6', () => {
+    const entries: BroadsheetEntry[] = [
+      makeGroupEntry('grp-strip-3', 3, 'strip'),
+      makeGroupEntry('grp-strip-2', 2, 'strip'),
+      makeGroupEntry('grp-cover', 3, 'single-cover'),
+      makeGroupEntry('grp-typo', 2, 'typo'),
+      ...asEntries(
+        Array.from({ length: 6 }, (_, i) =>
+          makeItem({
+            id: `single-${i}`,
+            image:
+              i % 3 === 0
+                ? { kind: 'upload', url: `/u/${i}.png`, width: 600, height: 1000, bgColor: null, contentBox: null }
+                : { kind: 'upload', url: `/u/${i}.png`, width: 1600, height: 900, bgColor: null, contentBox: null },
+          }),
+        ),
+      ),
+    ];
+
+    for (const cols of [2, 3, 4, 5, 6] as const) {
+      const res = packBroadsheet(entries, cols, true);
+      rasterizeAndVerify(res, entries.length);
+      if (cols === 2) {
+        for (const p of res.placed) {
+          expect(p.w).toBe(2);
+          expect(p.h === 2 || p.h === 3).toBe(true);
+        }
+      }
+    }
   });
 });

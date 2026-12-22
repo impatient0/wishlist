@@ -14,7 +14,7 @@ function makePublicItem(overrides: Partial<PublicItemDto> = {}): PublicItemDto {
     price: { amount: 18500, currency: 'RUB' },
     convertedPrice: null,
     tags: ['техника', 'стол'],
-    image: {
+      image: {
       kind: 'upload',
       url: '/uploads/kb.png',
       width: 1800,
@@ -22,6 +22,7 @@ function makePublicItem(overrides: Partial<PublicItemDto> = {}): PublicItemDto {
       bgColor: null,
       contentBox: null,
     },
+    groupId: null,
     reservationStatus: 'available',
     ...overrides,
   };
@@ -31,7 +32,7 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
   it('renders ItemEntry as a full-card button without № XX numbers or inline Reserve controls', () => {
     const item = makePublicItem();
     const placement: PlacedAd = {
-      item,
+      entry: { kind: 'single', id: item.id, item },
       index: 0,
       x: 0,
       y: 0,
@@ -62,7 +63,7 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
       reservationStatus: 'reserved_by_me',
     });
     const placement: PlacedAd = {
-      item,
+      entry: { kind: 'single', id: item.id, item },
       index: 0,
       x: 0,
       y: 0,
@@ -129,5 +130,34 @@ describe('ItemEntry & CatalogueSlipModal (DESIGN.md §5.2, §5.6, §5.10)', () =
     expect(takenHtml).toContain('stamp stamp-other stamp-long');
     expect(takenHtml).toContain('ЗАБРОНИРОВАНО');
     expect(takenHtml).not.toContain('Отменить бронь');
+
+    const pickAnotherHtml = renderToStaticMarkup(
+      <CatalogueSlipModal
+        item={makePublicItem({ groupId: 'grp-kb', reservationStatus: 'reserved_by_me' })}
+        locale="en"
+        isPending={false}
+        onClose={() => {}}
+        onReserve={() => {}}
+        onUnreserve={() => {}}
+        onPickAnother={() => {}}
+      />,
+    );
+    expect(pickAnotherHtml).toContain('class="slip-footer-pair"');
+    expect(pickAnotherHtml).toContain('Pick another option');
+    expect(pickAnotherHtml).toContain('Cancel reservation');
+
+    const siblingHtml = renderToStaticMarkup(
+      <CatalogueSlipModal
+        item={makePublicItem({ reservationStatus: 'reserved_by_me_sibling' })}
+        locale="ru"
+        isPending={false}
+        onClose={() => {}}
+        onReserve={() => {}}
+        onUnreserve={() => {}}
+      />,
+    );
+    expect(siblingHtml).toContain('Скрыто вашей бронью');
+    expect(siblingHtml).toContain('Выбрать этот вариант');
+    expect(siblingHtml).not.toContain('Забронировать');
   });
 });
