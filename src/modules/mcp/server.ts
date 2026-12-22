@@ -8,6 +8,19 @@ import { AppError } from '../../lib/errors.js';
 import { adminCurrenciesResponseSchema } from '../fx/schemas.js';
 import type { AdminCurrenciesResponse, FxService } from '../fx/service.js';
 import {
+  createGroupBodySchema,
+  deleteGroupResponseSchema,
+  groupIdParamsSchema,
+  groupResponseSchema,
+  listGroupsResponseSchema,
+  updateGroupBodySchema,
+  type AdminItemGroupDto,
+  type CreateGroupBody,
+  type DeleteGroupResponse,
+  type UpdateGroupBody,
+} from '../groups/schemas.js';
+import type { GroupsService } from '../groups/service.js';
+import {
   createItemBodySchema,
   deleteItemResponseSchema,
   itemIdParamsSchema,
@@ -49,6 +62,7 @@ export interface McpErrorLogger {
 
 export interface McpServerDependencies {
   itemsService: ItemsService;
+  groupsService: GroupsService;
   viewsService: ViewsService;
   fxService: FxService;
   logger: McpErrorLogger;
@@ -66,6 +80,16 @@ const updateItemToolInputSchema = {
   properties: {
     ...itemIdParamsSchema.properties,
     ...updateItemBodySchema.properties,
+  },
+} as const;
+
+const updateGroupToolInputSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['id'],
+  properties: {
+    ...groupIdParamsSchema.properties,
+    ...updateGroupBodySchema.properties,
   },
 } as const;
 
@@ -90,6 +114,7 @@ const updateViewToolInputSchema = {
 } as const;
 
 type UpdateItemToolInput = UpdateItemBody & { id: string };
+type UpdateGroupToolInput = UpdateGroupBody & { id: string };
 type GetViewToolInput = { id: string; currency?: string };
 type UpdateViewToolInput = UpdateViewBody & { id: string };
 
@@ -107,6 +132,12 @@ const schemas = {
   createItemInput: toMcpSchema<CreateItemBody>(createItemBodySchema),
   updateItemInput: toMcpSchema<UpdateItemToolInput>(updateItemToolInputSchema),
   deleteItemOutput: toMcpSchema<DeleteItemResponse>(deleteItemResponseSchema),
+  groupId: toMcpSchema<{ id: string }>(groupIdParamsSchema),
+  listGroupsOutput: toMcpSchema<{ groups: AdminItemGroupDto[] }>(listGroupsResponseSchema),
+  groupOutput: toMcpSchema<{ group: AdminItemGroupDto }>(groupResponseSchema),
+  createGroupInput: toMcpSchema<CreateGroupBody>(createGroupBodySchema),
+  updateGroupInput: toMcpSchema<UpdateGroupToolInput>(updateGroupToolInputSchema),
+  deleteGroupOutput: toMcpSchema<DeleteGroupResponse>(deleteGroupResponseSchema),
   listViewsOutput: toMcpSchema<ListViewsResponse>(listViewsResponseSchema),
   getViewInput: toMcpSchema<GetViewToolInput>(getViewToolInputSchema),
   viewPreviewOutput: toMcpSchema<ViewPreviewResponse>(viewPreviewResponseSchema),
@@ -155,9 +186,9 @@ async function runTool<T extends object>(
   }
 }
 
-// Construct a fresh stateless McpServer registering only the 13 owner-facing tools authorized by ADR 0005.
+// Construct a fresh stateless McpServer registering only the 18 owner-facing tools authorized by ADRs 0005 and 0009.
 export function createWishlistMcpServer(deps: McpServerDependencies): McpServer {
-  const { itemsService, viewsService, fxService, logger } = deps;
+  const { itemsService, groupsService, viewsService, fxService, logger } = deps;
 
   const server = new McpServer(
     {
@@ -198,7 +229,7 @@ export function createWishlistMcpServer(deps: McpServerDependencies): McpServer 
   server.registerTool(
     'create_item',
     {
-      description: 'Create a new wishlist item.',
+      description: 'Create a new wishlist item (optionally assigned to an item group via groupId).',
       inputSchema: schemas.createItemInput,
       outputSchema: schemas.itemOutput,
       annotations: { readOnlyHint: false, destructiveHint: false },
@@ -254,6 +285,68 @@ export function createWishlistMcpServer(deps: McpServerDependencies): McpServer 
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
     async (args) => runTool(logger, () => itemsService.deleteItem(args.id, false)),
+  );
+
+  // ADR 0009: mutually exclusive item-group tools reuse shared Fastify schemas and omit reservation state.
+  server.registerTool(
+    'list_item_groups',
+    {
+      description: 'List all mutually exclusive item groups with itemIds and cover metadata.',
+      inputSchema: schemas.emptyObject,
+      outputSchema: schemas.listGroupsOutput,
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async () => runTool(logger, () => ({ groups: groupsService.listGroups() })),
+  );
+
+  server.registerTool(
+    'get_item_group',
+    {
+      description: 'Fetch a single mutually exclusive item group by ID.',
+      inputSchema: schemas.groupId,
+      outputSchema: schemas.groupOutput,
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async (args) => runTool(logger, () => ({ group: groupsService.getGroup(args.id) })),
+  );
+
+  server.registerTool(
+    'create_item_group',
+    {
+      description:
+        'Create a mutually exclusive item group (name, description, itemIds, coverItemId, coverImageUrl). Fails with GROUP_RESERVATION_CONFLICT if multiple assigned items are already reserved.',
+      inputSchema: schemas.createGroupInput,
+      outputSchema: schemas.groupOutput,
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async (args) => runTool(logger, () => ({ group: groupsService.createGroup(args) })),
+  );
+
+  server.registerTool(
+    'update_item_group',
+    {
+      description:
+        'Update item group metadata, membership (itemIds replaces full membership when provided), or cover (coverItemId or coverImageUrl; null clears nullable fields). Fails with GROUP_RESERVATION_CONFLICT if multiple assigned items are already reserved.',
+      inputSchema: schemas.updateGroupInput,
+      outputSchema: schemas.groupOutput,
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async (args) =>
+      runTool(logger, async () => {
+        const { id, ...body } = args;
+        return { group: await groupsService.updateGroup(id, body) };
+      }),
+  );
+
+  server.registerTool(
+    'delete_item_group',
+    {
+      description: 'Delete an item group by ID, ungrouping member items without deleting them.',
+      inputSchema: schemas.groupId,
+      outputSchema: schemas.deleteGroupOutput,
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    async (args) => runTool(logger, () => groupsService.deleteGroup(args.id)),
   );
 
   server.registerTool(
