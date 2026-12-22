@@ -34,6 +34,7 @@ export interface AdminItemDto {
   price: MoneyDto | null;
   tags: string[];
   image: ItemImageDto | null;
+  groupId: string | null;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -52,6 +53,7 @@ export interface CreateItemBody {
   price?: MoneyDto | null;
   tags?: string[];
   imageUrl?: string | null;
+  groupId?: string | null;
 }
 
 export interface UpdateItemBody {
@@ -61,6 +63,7 @@ export interface UpdateItemBody {
   price?: MoneyDto | null;
   tags?: string[];
   imageUrl?: string | null;
+  groupId?: string | null;
 }
 
 export interface DeleteItemQuery {
@@ -121,6 +124,7 @@ export const adminItemSchema = {
     'price',
     'tags',
     'image',
+    'groupId',
     'archivedAt',
     'createdAt',
     'updatedAt',
@@ -137,6 +141,7 @@ export const adminItemSchema = {
       items: { type: 'string', minLength: 1, maxLength: 40 },
     },
     image: { anyOf: [itemImageSchema, { type: 'null' }] },
+    groupId: { type: ['string', 'null'], minLength: 1 },
     archivedAt: { type: ['string', 'null'] },
     createdAt: { type: 'string' },
     updatedAt: { type: 'string' },
@@ -198,6 +203,7 @@ export const createItemBodySchema = {
       items: { type: 'string', minLength: 1, maxLength: 40 },
     },
     imageUrl: { type: ['string', 'null'], maxLength: 2048 },
+    groupId: { type: ['string', 'null'], minLength: 1 },
   },
 } as const;
 
@@ -215,6 +221,7 @@ export const updateItemBodySchema = {
       items: { type: 'string', minLength: 1, maxLength: 40 },
     },
     imageUrl: { type: ['string', 'null'], maxLength: 2048 },
+    groupId: { type: ['string', 'null'], minLength: 1 },
   },
 } as const;
 

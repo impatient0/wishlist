@@ -1,5 +1,10 @@
 import type Database from 'better-sqlite3';
-import { ItemReservedError, NotFoundError, ValidationError } from '../../lib/errors.js';
+import {
+  GroupReservationConflictError,
+  ItemReservedError,
+  NotFoundError,
+  ValidationError,
+} from '../../lib/errors.js';
 import { ISO_CURRENCY_PATTERN } from '../../lib/money.js';
 import { HEX_COLOR_PATTERN, type ImageContentBoxDto } from './schemas.js';
 
@@ -22,10 +27,19 @@ export interface ItemRecord {
   imageContentRight: number | null;
   imageContentBottom: number | null;
   imageAnalyzedAt: string | null;
+  groupId: string | null;
   tags: string[];
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ItemsRepositoryHooks {
+  // Called synchronously inside BEGIN IMMEDIATE so cross-module checks serialize atomically (ADRs 0002, 0004 & 0009).
+  isItemReserved(itemId: string): boolean;
+  countReservedItems(itemIds: readonly string[]): number;
+  groupExists(groupId: string): boolean;
+  clearGroupCoverItemIfMatches(groupId: string, itemId: string, nowIso: string): boolean;
 }
 
 export interface ListItemsFilters {
@@ -51,6 +65,7 @@ export interface CreateItemRecordInput {
   imageContentRight: number | null;
   imageContentBottom: number | null;
   imageAnalyzedAt: string | null;
+  groupId: string | null;
   tags: string[];
   nowIso: string;
 }
@@ -71,6 +86,7 @@ export interface UpdateItemRecordInput {
   imageContentRight?: number | null;
   imageContentBottom?: number | null;
   imageAnalyzedAt?: string | null;
+  groupId?: string | null;
   tags?: string[];
   nowIso: string;
 }
@@ -114,9 +130,15 @@ interface ItemRow {
   image_content_right: number | null;
   image_content_bottom: number | null;
   image_analyzed_at: string | null;
+  group_id: string | null;
   archived_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+interface ItemGroupRow {
+  id: string;
+  group_id: string;
 }
 
 interface ItemImageRow {
@@ -132,7 +154,7 @@ interface TagRow {
 
 // Explicitly exclude any reservation or visitor join for owner spoiler protection (ADR 0004).
 const ITEM_COLUMNS =
-  'id, name, description, link, price_minor, price_currency, image_kind, image_value, image_width, image_height, image_bg_color, image_content_left, image_content_top, image_content_right, image_content_bottom, image_analyzed_at, archived_at, created_at, updated_at';
+  'id, name, description, link, price_minor, price_currency, image_kind, image_value, image_width, image_height, image_bg_color, image_content_left, image_content_top, image_content_right, image_content_bottom, image_analyzed_at, group_id, archived_at, created_at, updated_at';
 
 function assertPricePairing(priceMinor: number | null, priceCurrency: string | null): void {
   if ((priceMinor === null) !== (priceCurrency === null)) {
@@ -147,7 +169,7 @@ function assertPricePairing(priceMinor: number | null, priceCurrency: string | n
 }
 
 // ADR 0003: image_width and image_height are paired positive integers persisted only on local uploads.
-function assertImageDimensionsPairing(
+export function assertImageDimensionsPairing(
   imageKind: ItemImageKind | null,
   imageWidth: number | null,
   imageHeight: number | null,
@@ -171,7 +193,7 @@ function assertImageDimensionsPairing(
 }
 
 // ADR 0003: image_bg_color (#RRGGBB uppercase), normalized content box (all-or-none, left<right, top<bottom), and image_analyzed_at are persisted only on local uploads.
-function assertImageAnalysisInvariants(
+export function assertImageAnalysisInvariants(
   imageKind: ItemImageKind | null,
   imageBgColor: string | null,
   left: number | null,
@@ -246,6 +268,7 @@ function mapRow(row: ItemRow, tags: string[]): ItemRecord {
     imageContentRight: row.image_content_right,
     imageContentBottom: row.image_content_bottom,
     imageAnalyzedAt: row.image_analyzed_at,
+    groupId: row.group_id,
     tags,
     archivedAt: row.archived_at,
     createdAt: row.created_at,
@@ -253,11 +276,11 @@ function mapRow(row: ItemRow, tags: string[]): ItemRecord {
   };
 }
 
-// Parameterized SQL repository for items and item_tags (ADRs 0002, 0003 & 0004).
+// Parameterized SQL repository for items and item_tags (ADRs 0002, 0003, 0004 & 0009).
 export class ItemsRepository {
   constructor(
     private readonly db: Database.Database,
-    private readonly isItemReserved: (itemId: string) => boolean,
+    private readonly hooks: ItemsRepositoryHooks,
   ) {}
 
   list(filters: ListItemsFilters): ItemRecord[] {
@@ -356,6 +379,84 @@ export class ItemsRepository {
     return uniqueIds.filter((id) => !found.has(id));
   }
 
+  listItemIdsByGroupId(groupId: string): string[] {
+    const rows = this.db
+      .prepare(`SELECT id FROM items WHERE group_id = ? ORDER BY id ASC`)
+      .all(groupId) as Array<{ id: string }>;
+    return rows.map((row) => row.id);
+  }
+
+  listAllItemIdsByGroup(): Map<string, string[]> {
+    const rows = this.db
+      .prepare(`SELECT id, group_id FROM items WHERE group_id IS NOT NULL ORDER BY id ASC`)
+      .all() as ItemGroupRow[];
+    const itemIdsByGroup = new Map<string, string[]>();
+    for (const row of rows) {
+      const existing = itemIdsByGroup.get(row.group_id);
+      if (existing !== undefined) {
+        existing.push(row.id);
+      } else {
+        itemIdsByGroup.set(row.group_id, [row.id]);
+      }
+    }
+    return itemIdsByGroup;
+  }
+
+  findGroupIdsByItemIds(itemIds: readonly string[]): Map<string, string> {
+    const groupByItemId = new Map<string, string>();
+    if (itemIds.length === 0) {
+      return groupByItemId;
+    }
+
+    const uniqueIds = [...new Set(itemIds)];
+    const chunkSize = 500;
+    for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+      const chunk = uniqueIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const rows = this.db
+        .prepare(
+          `SELECT id, group_id
+           FROM items
+           WHERE id IN (${placeholders}) AND group_id IS NOT NULL`,
+        )
+        .all(...chunk) as ItemGroupRow[];
+      for (const row of rows) {
+        groupByItemId.set(row.id, row.group_id);
+      }
+    }
+
+    return groupByItemId;
+  }
+
+  // Caller must invoke inside BEGIN IMMEDIATE after verifying item existence and reservation exclusivity (ADR 0009).
+  replaceGroupMembers(groupId: string, itemIds: readonly string[], nowIso: string): void {
+    const tx = this.db.transaction(() => {
+      const currentMembers = this.listItemIdsByGroupId(groupId);
+      const currentMemberSet = new Set(currentMembers);
+      const targetSet = new Set(itemIds);
+
+      const detachStmt = this.db.prepare(
+        `UPDATE items SET group_id = NULL, updated_at = ? WHERE id = ?`,
+      );
+      for (const memberId of currentMembers) {
+        if (!targetSet.has(memberId)) {
+          detachStmt.run(nowIso, memberId);
+        }
+      }
+
+      const attachStmt = this.db.prepare(
+        `UPDATE items SET group_id = ?, updated_at = ? WHERE id = ?`,
+      );
+      for (const itemId of targetSet) {
+        if (!currentMemberSet.has(itemId)) {
+          attachStmt.run(groupId, nowIso, itemId);
+        }
+      }
+    });
+
+    tx();
+  }
+
   create(input: CreateItemRecordInput): ItemRecord {
     assertPricePairing(input.priceMinor, input.priceCurrency);
     assertImageDimensionsPairing(input.imageKind, input.imageWidth, input.imageHeight);
@@ -368,8 +469,15 @@ export class ItemsRepository {
       input.imageContentBottom,
       input.imageAnalyzedAt,
     );
+    if (input.groupId !== null && input.groupId.trim().length === 0) {
+      throw new ValidationError('groupId must be a non-empty string or null');
+    }
 
     const tx = this.db.transaction(() => {
+      if (input.groupId !== null && !this.hooks.groupExists(input.groupId)) {
+        throw new ValidationError('Unknown groupId');
+      }
+
       this.db
         .prepare(
           `INSERT INTO items (
@@ -377,8 +485,8 @@ export class ItemsRepository {
              image_kind, image_value, image_width, image_height,
              image_bg_color, image_content_left, image_content_top,
              image_content_right, image_content_bottom, image_analyzed_at,
-             archived_at, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+             group_id, archived_at, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
         )
         .run(
           input.id,
@@ -397,14 +505,22 @@ export class ItemsRepository {
           input.imageContentRight,
           input.imageContentBottom,
           input.imageAnalyzedAt,
+          input.groupId,
           input.nowIso,
           input.nowIso,
         );
 
       this.insertTags(input.id, input.tags);
+
+      if (input.groupId !== null) {
+        const memberIds = this.listItemIdsByGroupId(input.groupId);
+        if (this.hooks.countReservedItems(memberIds) >= 2) {
+          throw new GroupReservationConflictError();
+        }
+      }
     });
 
-    tx();
+    tx.immediate();
 
     return {
       id: input.id,
@@ -423,6 +539,7 @@ export class ItemsRepository {
       imageContentRight: input.imageContentRight,
       imageContentBottom: input.imageContentBottom,
       imageAnalyzedAt: input.imageAnalyzedAt,
+      groupId: input.groupId,
       tags: [...input.tags],
       archivedAt: null,
       createdAt: input.nowIso,
@@ -469,6 +586,7 @@ export class ItemsRepository {
           : existing.image_content_bottom;
       const imageAnalyzedAt =
         input.imageAnalyzedAt !== undefined ? input.imageAnalyzedAt : existing.image_analyzed_at;
+      const groupId = input.groupId !== undefined ? input.groupId : existing.group_id;
 
       assertPricePairing(priceMinor, priceCurrency);
       assertImageDimensionsPairing(imageKind, imageWidth, imageHeight);
@@ -481,6 +599,21 @@ export class ItemsRepository {
         imageContentBottom,
         imageAnalyzedAt,
       );
+      if (groupId !== null && groupId.trim().length === 0) {
+        throw new ValidationError('groupId must be a non-empty string or null');
+      }
+
+      const groupChanged = groupId !== existing.group_id;
+      if (groupChanged && groupId !== null) {
+        if (!this.hooks.groupExists(groupId)) {
+          throw new ValidationError('Unknown groupId');
+        }
+        // ADR 0009: enforce at-most-one reservation per group inside BEGIN IMMEDIATE.
+        const memberIds = [...new Set([...this.listItemIdsByGroupId(groupId), id])];
+        if (this.hooks.countReservedItems(memberIds) >= 2) {
+          throw new GroupReservationConflictError();
+        }
+      }
 
       this.db
         .prepare(
@@ -489,7 +622,7 @@ export class ItemsRepository {
                image_kind = ?, image_value = ?, image_width = ?, image_height = ?,
                image_bg_color = ?, image_content_left = ?, image_content_top = ?,
                image_content_right = ?, image_content_bottom = ?, image_analyzed_at = ?,
-               updated_at = ?
+               group_id = ?, updated_at = ?
            WHERE id = ?`,
         )
         .run(
@@ -508,9 +641,15 @@ export class ItemsRepository {
           imageContentRight,
           imageContentBottom,
           imageAnalyzedAt,
+          groupId,
           input.nowIso,
           id,
         );
+
+      // ADR 0009: clear cover_item_id on the former group when its cover item leaves.
+      if (groupChanged && existing.group_id !== null) {
+        this.hooks.clearGroupCoverItemIfMatches(existing.group_id, id, input.nowIso);
+      }
 
       let tags: string[];
       if (input.tags !== undefined) {
@@ -539,6 +678,7 @@ export class ItemsRepository {
           imageContentRight,
           imageContentBottom,
           imageAnalyzedAt,
+          groupId,
           tags,
           archivedAt: existing.archived_at,
           createdAt: existing.created_at,
@@ -549,7 +689,7 @@ export class ItemsRepository {
       };
     });
 
-    return tx();
+    return tx.immediate();
   }
 
   // ADR 0003: list uploaded items whose pixel dimensions have not yet been backfilled.
@@ -689,7 +829,7 @@ export class ItemsRepository {
         throw new NotFoundError('Item not found');
       }
 
-      if (!options.force && this.isItemReserved(id)) {
+      if (!options.force && this.hooks.isItemReserved(id)) {
         throw new ItemReservedError();
       }
 

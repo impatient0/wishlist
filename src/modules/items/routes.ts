@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { UnsupportedMediaTypeError, ValidationError } from '../../lib/errors.js';
 import {
   createItemBodySchema,
@@ -18,6 +18,27 @@ import type { ItemsService } from './service.js';
 
 export interface ItemRoutesOptions {
   itemsService: ItemsService;
+}
+
+// Shared multipart "file" reader for item images and group cover uploads (ADRs 0003 & 0009).
+export async function readMultipartImageFile(request: FastifyRequest): Promise<Buffer> {
+  let uploadedBuffer: Buffer | null = null;
+  for await (const part of request.parts()) {
+    if (part.type !== 'file') {
+      continue;
+    }
+    if (part.fieldname !== 'file') {
+      part.file.resume();
+      throw new ValidationError('Image upload must use multipart field "file"');
+    }
+    uploadedBuffer = await part.toBuffer();
+  }
+
+  if (uploadedBuffer === null) {
+    throw new ValidationError('Missing multipart file field "file"');
+  }
+
+  return uploadedBuffer;
 }
 
 // Admin item CRUD, local image uploads, and public image serving routes (ADRs 0003, 0004 & 0006).
@@ -163,22 +184,7 @@ export const registerItemRoutes: FastifyPluginAsync<ItemRoutesOptions> = async (
       // Fail fast on missing item before buffering up to 5 MiB of multipart payload.
       itemsService.getItem(request.params.id);
 
-      let uploadedBuffer: Buffer | null = null;
-      for await (const part of request.parts()) {
-        if (part.type !== 'file') {
-          continue;
-        }
-        if (part.fieldname !== 'file') {
-          part.file.resume();
-          throw new ValidationError('Image upload must use multipart field "file"');
-        }
-        uploadedBuffer = await part.toBuffer();
-      }
-
-      if (uploadedBuffer === null) {
-        throw new ValidationError('Missing multipart file field "file"');
-      }
-
+      const uploadedBuffer = await readMultipartImageFile(request);
       const item = await itemsService.uploadItemImage(request.params.id, uploadedBuffer);
       return { item };
     },

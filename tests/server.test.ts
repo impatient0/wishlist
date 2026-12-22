@@ -269,6 +269,7 @@ describe('server shell and error handling', () => {
       'METHOD_NOT_ALLOWED',
       'VALIDATION_ERROR',
       'ITEM_RESERVED',
+      'GROUP_RESERVATION_CONFLICT',
       'ALREADY_RESERVED',
       'CONFLICT',
       'RATE_LIMITED',
@@ -320,6 +321,7 @@ describe('server shell and error handling', () => {
       assert.equal(typeof app.requireOwnerAuth, 'function');
       assert.equal(typeof app.fxService.startPeriodicRefresh, 'function');
       assert.equal('itemsService' in app, false);
+      assert.equal('groupsService' in app, false);
       assert.equal('viewsService' in app, false);
       assert.equal('reservationsService' in app, false);
 

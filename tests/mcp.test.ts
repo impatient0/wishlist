@@ -57,6 +57,11 @@ const EXCLUDED_ADMIN_WRITE_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/admin/items/:id/image', // ADR 0005: binary local image upload excluded.
   'DELETE /api/admin/items/:id/image', // ADR 0005: agents clear external imageUrl via update_item.
   'POST /api/admin/currencies/refresh', // ADR 0005: operational FX refresh trigger excluded.
+  'POST /api/admin/groups', // Deferred to Item Groups Slice 3 (create_item_group, ADR 0009).
+  'PATCH /api/admin/groups/:id', // Deferred to Item Groups Slice 3 (update_item_group, ADR 0009).
+  'DELETE /api/admin/groups/:id', // Deferred to Item Groups Slice 3 (delete_item_group, ADR 0009).
+  'POST /api/admin/groups/:id/cover', // ADR 0009: binary local group cover upload excluded (browser-only).
+  'DELETE /api/admin/groups/:id/cover', // ADR 0009: dedicated cover-delete excluded (agents clear via update_item_group).
 ]);
 
 const stubFxFetch: FxFetch = async (url) => {

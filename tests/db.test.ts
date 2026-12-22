@@ -32,6 +32,7 @@ describe('database and migrations', () => {
         '001_initial_schema.sql',
         '002_item_image_dimensions.sql',
         '003_item_image_analysis.sql',
+        '004_item_groups.sql',
       ]);
 
       const secondRun = runMigrations(db, { clock: () => new Date('2027-01-01T00:00:00.000Z') });
@@ -42,6 +43,7 @@ describe('database and migrations', () => {
         { version: '001_initial_schema.sql', applied_at: FIXED_TIME.toISOString() },
         { version: '002_item_image_dimensions.sql', applied_at: FIXED_TIME.toISOString() },
         { version: '003_item_image_analysis.sql', applied_at: FIXED_TIME.toISOString() },
+        { version: '004_item_groups.sql', applied_at: FIXED_TIME.toISOString() },
       ]);
 
       const tables = (
@@ -54,6 +56,7 @@ describe('database and migrations', () => {
       assert.deepEqual(tables, [
         'fx_metadata',
         'fx_rates',
+        'item_groups',
         'item_tags',
         'items',
         'owner_sessions',
@@ -75,6 +78,7 @@ describe('database and migrations', () => {
       ).map((row) => row.name);
       assert.deepEqual(indexes, [
         'idx_item_tags_tag',
+        'idx_items_group_id',
         'idx_owner_sessions_expires_at',
         'idx_reservations_visitor_session',
         'idx_view_item_overrides_item',
@@ -278,6 +282,79 @@ describe('database and migrations', () => {
 
       db.prepare('DELETE FROM visitor_sessions WHERE id = ?').run('vis-1');
       assert.equal((db.prepare('SELECT COUNT(*) as c FROM visitor_cookie_tokens').get() as { c: number }).c, 0);
+
+      // Item groups CHECK constraints and ON DELETE SET NULL foreign keys (004_item_groups.sql).
+      const insertGroup = db.prepare(`
+        INSERT INTO item_groups (
+          id, name, description, cover_item_id, cover_image_kind, cover_image_value,
+          cover_image_width, cover_image_height, cover_image_bg_color,
+          cover_image_content_left, cover_image_content_top,
+          cover_image_content_right, cover_image_content_bottom,
+          cover_image_analyzed_at, created_at, updated_at
+        ) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+      `);
+      // Valid item for cover_item_id & group_id tests.
+      insertItem.run('item-g1', 'Keyboard A', 20000, 'USD', null, null, now, now);
+
+      // Blank / overlong group name rejected.
+      assert.throws(() =>
+        insertGroup.run('g-bad-1', '   ', null, null, null, null, null, null, null, null, null, null, now, now),
+      );
+      assert.throws(() =>
+        insertGroup.run('g-bad-2', 'x'.repeat(121), null, null, null, null, null, null, null, null, null, null, now, now),
+      );
+      // Cover image kind/value mismatch, invalid kind, and mutual exclusivity with cover_item_id rejected.
+      assert.throws(() =>
+        insertGroup.run('g-bad-3', 'Keyboards', null, 'upload', null, null, null, null, null, null, null, null, now, now),
+      );
+      assert.throws(() =>
+        insertGroup.run('g-bad-4', 'Keyboards', null, 'ftp', 'x', null, null, null, null, null, null, null, now, now),
+      );
+      assert.throws(() =>
+        insertGroup.run('g-bad-5', 'Keyboards', 'item-g1', 'url', 'https://example.com/a.jpg', null, null, null, null, null, null, null, now, now),
+      );
+      // Cover image dimension and framing CHECK constraints.
+      assert.throws(() =>
+        insertGroup.run('g-bad-6', 'Keyboards', null, 'upload', 'a.png', 0, 100, null, null, null, null, null, now, now),
+      );
+      assert.throws(() =>
+        insertGroup.run('g-bad-7', 'Keyboards', null, 'upload', 'a.png', 100, 100, 'FFFFFF', null, null, null, null, now, now),
+      );
+      assert.throws(() =>
+        insertGroup.run('g-bad-8', 'Keyboards', null, 'upload', 'a.png', 100, 100, null, 1, null, null, null, now, now),
+      );
+      assert.throws(() =>
+        insertGroup.run('g-bad-9', 'Keyboards', null, 'upload', 'a.png', 100, 100, null, null, -0.1, null, null, now, now),
+      );
+      assert.throws(() =>
+        insertGroup.run('g-bad-10', 'Keyboards', null, 'upload', 'a.png', 100, 100, null, null, null, 0, null, now, now),
+      );
+      assert.throws(() =>
+        insertGroup.run('g-bad-11', 'Keyboards', null, 'upload', 'a.png', 100, 100, null, null, null, null, 1.1, now, now),
+      );
+
+      // Unknown group_id FK on items rejected.
+      assert.throws(() =>
+        db.prepare(`UPDATE items SET group_id = 'missing-group' WHERE id = 'item-g1'`).run(),
+      );
+
+      // Deleting cover item clears item_groups.cover_item_id via ON DELETE SET NULL.
+      insertGroup.run('g-1', 'Keyboards', 'item-g1', null, null, null, null, null, null, null, null, null, now, now);
+      db.prepare(`UPDATE items SET group_id = 'g-1' WHERE id = 'item-g1'`).run();
+      db.prepare(`DELETE FROM items WHERE id = 'item-g1'`).run();
+      const gAfterItemDel = db
+        .prepare(`SELECT cover_item_id FROM item_groups WHERE id = 'g-1'`)
+        .get() as { cover_item_id: string | null };
+      assert.equal(gAfterItemDel.cover_item_id, null);
+
+      // Deleting group clears items.group_id via ON DELETE SET NULL without deleting item.
+      insertItem.run('item-g2', 'Keyboard B', 30000, 'USD', null, null, now, now);
+      db.prepare(`UPDATE items SET group_id = 'g-1' WHERE id = 'item-g2'`).run();
+      db.prepare(`DELETE FROM item_groups WHERE id = 'g-1'`).run();
+      const itemAfterGroupDel = db
+        .prepare(`SELECT group_id FROM items WHERE id = 'item-g2'`)
+        .get() as { group_id: string | null } | undefined;
+      assert.equal(itemAfterGroupDel?.group_id, null);
     } finally {
       db.close();
     }

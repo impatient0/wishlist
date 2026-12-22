@@ -7,6 +7,7 @@ import { openDatabase } from '../dist/db/database.js';
 import { runMigrations } from '../dist/db/migrate.js';
 import { FxRepository } from '../dist/modules/fx/repository.js';
 import { FxService } from '../dist/modules/fx/service.js';
+import { GroupsRepository } from '../dist/modules/groups/repository.js';
 import { ItemsRepository } from '../dist/modules/items/repository.js';
 import { ItemsService } from '../dist/modules/items/service.js';
 import { ReservationsRepository } from '../dist/modules/reservations/repository.js';
@@ -835,9 +836,14 @@ export async function seedLayoutDemo({
     fxRepository.replaceSnapshot('demo-seed', clock().toISOString(), 'USD', DEMO_FX_RATES);
 
     const reservationsRepository = new ReservationsRepository(db);
-    const itemsRepository = new ItemsRepository(db, (itemId) =>
-      reservationsRepository.isItemReserved(itemId),
-    );
+    const groupsRepository = new GroupsRepository(db);
+    const itemsRepository = new ItemsRepository(db, {
+      isItemReserved: (itemId) => reservationsRepository.isItemReserved(itemId),
+      countReservedItems: (itemIds) => reservationsRepository.countReservedItems(itemIds),
+      groupExists: (groupId) => groupsRepository.exists(groupId),
+      clearGroupCoverItemIfMatches: (groupId, itemId, nowIso) =>
+        groupsRepository.clearCoverItemIfMatches(groupId, itemId, nowIso),
+    });
     const itemsService = new ItemsService({
       repository: itemsRepository,
       clock,

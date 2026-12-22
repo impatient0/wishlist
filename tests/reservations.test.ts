@@ -26,6 +26,7 @@ const EXPECTED_ADMIN_ITEM_KEYS = [
   'archivedAt',
   'createdAt',
   'description',
+  'groupId',
   'id',
   'image',
   'link',
