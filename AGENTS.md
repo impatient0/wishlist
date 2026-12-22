@@ -145,6 +145,7 @@ Every Markdown file in a rigged repository follows two mechanical invariants enf
 - [`docs/adr/0006-api-contract.md`](docs/adr/0006-api-contract.md) — ADR 0006: HTTP REST API Contract — Complete HTTP route table, wire DTO shapes, status codes, and security headers authorizing backend API contracts for Gear 2 slices.
 - [`docs/adr/0007-frontend-packaging.md`](docs/adr/0007-frontend-packaging.md) — ADR 0007: Frontend Packaging, Serving, and Client Conventions — Frontend packaging — Vite + React + TypeScript + Tailwind in a frontend/ package, self-hosted fonts, RU/EN and light/dark, served as static SPA assets by Fastify.
 - [`docs/adr/0008-automated-ssh-deployment.md`](docs/adr/0008-automated-ssh-deployment.md) — ADR 0008: Automated SSH Deployment and Rollback Pipeline — Automated SSH deployment from GitHub Actions using a production Environment, forced-command SSH restriction, immutable SHA tags, pre-deploy SQLite backups, and healthcheck rollback.
+- [`docs/adr/0009-item-groups-and-exclusive-options.md`](docs/adr/0009-item-groups-and-exclusive-options.md) — ADR 0009: Mutually Exclusive Item Groups and Choice Slots — Catalog-level mutually exclusive item groups, at-most-one reservation invariant with 409 conflict guard, atomic option switching, REST/MCP contracts, and public/admin projection rules.
 <!-- AGENT-RIG:DOCS:END -->
 
 # Project Context
@@ -185,10 +186,12 @@ Personal single-owner wishlist web app with dynamic/manual shareable views, mult
 - **Public repository hygiene:**
   This repository is intended to be public.
   Never commit secrets, `.env` files, personal VPS IP addresses, host aliases, or private deployment manuals (local-only operator notes stay strictly inside gitignored `.local/`).
-- **Spoiler protection & delete guard:**
+- **Spoiler protection, delete guard & group exclusivity:**
   Owner read endpoints and all MCP tools must never expose reservation state or visitor data ([ADR 0004](docs/adr/0004-auth-privacy-and-reservations.md)).
   Default `DELETE /api/admin/items/:id` and MCP `delete_item` must refuse deleting a reserved item (`ITEM_RESERVED`);
   only explicit `?force=true` on the admin HTTP route may override.
+  At most one item per `item_groups` slot may be reserved at any time ([ADR 0009](docs/adr/0009-item-groups-and-exclusive-options.md)):
+  visitor reserve/switch enforces exclusivity in `BEGIN IMMEDIATE`, and admin/MCP group writes creating `>= 2` reserved items in one group fail with `409 GROUP_RESERVATION_CONFLICT` (no force override).
 - **Public view privacy:**
   Root `/` must never expose wishlist items or view slugs.
   All `/v/*` and `/api/public/views/*` responses must include `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer`, and reserve/unreserve endpoints must verify item membership in the target view slug.
@@ -200,5 +203,5 @@ Personal single-owner wishlist web app with dynamic/manual shareable views, mult
 - **Frontend error prefix (`☞`):**
   Store bare error copy in `frontend/src/lib/i18n.ts` and prepend `☞ ` only at inline field or alert error render sites ([DESIGN.md](docs/DESIGN.md)), never in teleprinter toasts.
 - **Accepted ADRs govern contracts:**
-  Workers may implement only contracts explicitly documented in [ADR 0002](docs/adr/0002-stack-and-module-architecture.md) through [ADR 0008](docs/adr/0008-automated-ssh-deployment.md);
+  Workers may implement only contracts explicitly documented in [ADR 0002](docs/adr/0002-stack-and-module-architecture.md) through [ADR 0009](docs/adr/0009-item-groups-and-exclusive-options.md);
   any schema, wire route, deployment-descriptor, or security-boundary change outside those ADRs requires stopping for human approval per `.rig/rules/contract-change-gate.md`.

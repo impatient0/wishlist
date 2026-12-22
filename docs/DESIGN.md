@@ -192,6 +192,14 @@ Programmatic vintage variety (frame, polarity, header ribbon, `1×1` archetype, 
 - **Reservation signal on grid cards:**
   reserved cards display an enlarged raw distressed rubber stamp (no card wash or blur) centred over the whole card across all geometries — including photo-less typographic display ads — so the reservation status reads unmistakably like a stamped broadsheet clipping.
   On light-mode ink-block (`pol-ink`) cards only, the stamp mounts on a crisp `--paper` backing slip (with a hard `4px` `--vermilion` offset for `reserved_by_me`) so it never disappears into the `--ink` background.
+- **Unified Choice Cards (mutually exclusive item groups, [ADR 0009](adr/0009-item-groups-and-exclusive-options.md)):**
+  - When at least **2** surviving items in the active availability and `#tag` filter share a `groupId`, they fold into one **Choice Card** displaying the group rubric + option count ribbon (`3 варианта` / `3 options`), group title, price range callout (`$210 – $495` or FX-converted range), and one card-overlay rubber stamp when claimed (`YOUR GIFT` / `RESERVED`).
+    When only **1** item survives (for example, in a budget-capped view, a narrow `#tag` rubric, or the `My picks` tab), it renders as a normal single-item card with zero group chrome.
+  - **Multi-panel ruled specimen strip (when no dedicated custom cover is set):**
+    - On **desktop (`>= 640px`)**, show up to 2 or 3 options side-by-side in a horizontal ruled strip separated by crisp `1px solid var(--card-fg)` vertical rules (with per-panel corner price tags), occupying `2×1` (`4×2`) for 3+ options or `1.5×1` (`3×2`) for 2 options.
+    - On **mobile (`< 640px`)**, stack up to 2 or 3 option panels **vertically** separated by crisp `1px solid var(--card-fg)` horizontal rules inside a `1×1.5` (`2×3` sub-cells) tall card, preserving the `1×` / `1.5×` mobile height cap with no `2×4` stretching.
+  - **Single cover mode:**
+    When the owner explicitly configures a dedicated cover image (or selects single-cover presentation), render a standard single photo plate (falling back to the last visible item in creation order that has a photo per [ADR 0009](adr/0009-item-groups-and-exclusive-options.md)).
 
 ### 5.3 Ledger Row (admin)
 
@@ -201,6 +209,11 @@ Programmatic vintage variety (frame, polarity, header ribbon, `1×1` archetype, 
 - Archived rows render the name with a 1px ink strikethrough and an «АРХИВ» / "ARCHIVED" label.
 - **Spoiler protection:**
   ledger rows, view previews, and every admin surface render zero reservation information ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)).
+- **Grouped items in the main ledger ([ADR 0009](adr/0009-item-groups-and-exclusive-options.md)):**
+  groups are managed directly inside the main «Подарки» / "Gifts" tab (never as a separate top-level admin tab).
+  - Grouped items are forcibly reordered to sit **strictly adjacent** beneath a compact `--paper-sunk` group header band (group title, option count, price range, active cover summary, and «Настроить группу» / "Edit group" action), anchored at the first member's ledger position.
+  - A crisp `1px solid var(--ink)` vertical rail sits `6px` right of the `56px` vermilion margin line (`x = 62px`), starting at the exact vertical midpoint (`50%`) of the first item and ending at the exact vertical midpoint (`50%`) of the last item, with a `1px × 7px` horizontal tick at `50%` pointing right toward **every** grouped item (`┌` / `├` / `└`).
+  - Grouped thumbnails keep the exact same `14px` horizontal gap from the **tips of the horizontal ticks** as ungrouped thumbnails keep from the vermilion margin line (`83px` vs `70px`), while `№ XX` numbers remain centred in the `56px` margin column.
 - Below 640px each row stacks into a ruled block (number + name line, meta line, action line).
 
 ### 5.4 Photo Treatment
@@ -315,6 +328,24 @@ Construction:
   - **Mobile (`< 640px`):**
     full-width **docked bottom editorial sheet** (`max-height: 88dvh`, `border-top: 3px solid var(--ink)`, `1px` side borders, square corners, zero shadow) so the modal fits completely inside narrow phone screens:
     pinned compact header (Playfair Display 700 20px title + 44×44 `✕` + Oxford rule), scrollable body with a height-capped `contain`-fit photo plate (`height: min(30dvh, 195px)`), compact price + shop button row, full description + `#tags`, and a **pinned thumb-zone action footer** keeping `Reserve` (available), full-width `Cancel reservation` (`reserved_by_me`), or the enlarged footer stamp (`reserved_by_other`) always visible without scrolling.
+- **Group Catalogue Slip Modal (mutually exclusive options, [ADR 0009](adr/0009-item-groups-and-exclusive-options.md)):**
+  opened from a Choice Card (or in-place via «Выбрать другой вариант» / "Pick another option" from a reserved single-item slip on `My picks`, never modal-on-modal):
+  - **Desktop (`>= 640px`):**
+    centred `--paper` modal (`max-width: 640px`, `max-height: 88dvh`) with pinned group header (option count, price range, Playfair Display title, optional shared note, `✕`, Oxford rule) and scrollable body rendering **full inline details for all visible options** sorted ascending by price, separated by `1px` rules.
+    - *Available:*
+      each option shows a primary `Reserve` button.
+    - *Reserved by me:*
+      the chosen option gets a `4px --vermilion` left accent, `--paper-sunk` stock, `YOUR GIFT` badge, and `Cancel reservation`;
+      unpicked siblings render in `--ink-2` with greyscale photos, a muted availability badge, and a secondary `Switch to this option` button.
+    - *Reserved by other:*
+      all options render in `--ink-2` with greyscale photos and no action buttons, and a single `RESERVED` rubber stamp sits in the pinned modal footer without identifying which option was claimed.
+  - **Mobile (`< 640px`):**
+    docked bottom editorial sheet (`max-height: 88dvh`) rendering all visible options as compact **Classifieds Rows** (`68×51` thumbnail, 2-line title + shop/tag subline, price + status badge/`▾`) so all 2–3 options fit simultaneously above the fold without instructional helper hints.
+    Tapping any row toggles its inline dashed-rule `--paper-sunk` drawer containing the uncropped photo, price + shop link, full description, `#tags`, and full-width `Reserve` / `Switch to this option` / `Cancel reservation` button.
+  - **Non-destructive «Выбрать другой вариант» / "Pick another option" flow (`My picks`):**
+    clicking a reserved grouped item on `My picks` opens its clean single-item Catalogue Slip with «Выбрать другой вариант» / "Pick another option" beside «Отменить бронь» / "Cancel reservation" in the footer (omitted when only 1 option of the group is visible in the view).
+    Pressing «Выбрать другой вариант» transitions **in-place** to the Group Catalogue Slip (`← Back to my pick`) without cancelling the existing reservation;
+    dismissing (`✕`, `Esc`, backdrop, or `← Back`) leaves the reservation untouched, and clicking `Switch to this option` swaps it atomically.
 - The `409 ITEM_RESERVED` guard modal has a `--vermilion` labels-style kicker («ВНИМАНИЕ» / "WARNING"), offers «В архив» (primary) and «Удалить всё равно» (destructive), and maps to `DELETE ...?force=true` only on explicit confirmation ([ADR 0004](adr/0004-auth-privacy-and-reservations.md)).
 - Toast: a teleprinter strip — `--ink` fill, `--paper` text, JetBrains Mono 13px, bottom-centre, auto-dismiss after 3s, announced via `aria-live="polite"`.
 
@@ -412,3 +443,6 @@ These checks keep autonomous slices from drifting back to generic SaaS defaults:
 - **Global paper backing, washes, stencils, or blur on reservation stamps:**
   Rejected during mockup review because tiny plate-bound backing slips read weakly and paper washes/blur break the authentic stamped-document look;
   enlarged raw solid-ink card-overlay stamps with deterministic position and rotation jitter are used directly over cards (keeping a `--paper` backing slip exclusively on light-mode `pol-ink` cards so stamps remain visible against the inverted `--ink` background), and the `reserved_by_me` Catalogue Slip modal drops the redundant stamp in favour of a full-width `Cancel reservation` button.
+- **`2×4` mobile group cards, instructional mobile drawer hints, modal-on-modal option details, and a separate top-level admin Groups tab:**
+  Rejected during [ADR 0009](adr/0009-item-groups-and-exclusive-options.md) mockup review;
+  mobile vertical 2–3 panel strips fit cleanly inside `2×3` (`1×1.5`), mobile group modals use clean Classifieds Rows drawers with no instructional helper copy, desktop group modals render full inline details, and admin groups live directly inside the main Items ledger with a `1px` midpoint-tick comb bracket.
