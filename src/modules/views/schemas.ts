@@ -1,8 +1,9 @@
-// Shared JSON Schemas for saved views CRUD, previews, and public views governed by ADRs 0003, 0005, and 0006.
+// Shared JSON Schemas for saved views CRUD, previews, and public views governed by ADRs 0003, 0005, 0006, and 0009.
 // Every response envelope uses top-level type: 'object' for MCP SDK v2 compatibility (ADR 0005).
 import { ISO_CURRENCY_PATTERN } from '../../lib/money.js';
 import {
   adminItemSchema,
+  itemImageSchema,
   moneySchema,
   type AdminItemDto,
   type ItemImageDto,
@@ -10,7 +11,11 @@ import {
 } from '../items/schemas.js';
 
 export type ViewSelectionMode = 'dynamic' | 'manual';
-export type ReservationStatus = 'available' | 'reserved_by_me' | 'reserved_by_other';
+export type ReservationStatus =
+  | 'available'
+  | 'reserved_by_me'
+  | 'reserved_by_other'
+  | 'reserved_by_me_sibling';
 
 export interface ViewConfigDto {
   id: string;
@@ -42,7 +47,16 @@ export interface PublicItemDto {
   convertedPrice: MoneyDto | null;
   tags: string[];
   image: ItemImageDto | null;
+  groupId: string | null;
   reservationStatus: ReservationStatus;
+}
+
+export interface PublicItemGroupDto {
+  id: string;
+  name: string;
+  description: string;
+  coverItemId: string | null;
+  coverImage: ItemImageDto | null;
 }
 
 export interface PublicViewSummaryDto {
@@ -104,6 +118,7 @@ export interface ViewPreviewResponse {
 export interface PublicViewResponse {
   view: PublicViewSummaryDto;
   items: PublicItemDto[];
+  groups: PublicItemGroupDto[];
   displayCurrency: string | null;
   fxUpdatedAt: string | null;
   hasVisitorSession: boolean;
@@ -178,6 +193,7 @@ export const publicItemSchema = {
     'convertedPrice',
     'tags',
     'image',
+    'groupId',
     'reservationStatus',
   ],
   properties: {
@@ -189,10 +205,24 @@ export const publicItemSchema = {
     convertedPrice: { anyOf: [moneySchema, { type: 'null' }] },
     tags: adminItemSchema.properties.tags,
     image: adminItemSchema.properties.image,
+    groupId: adminItemSchema.properties.groupId,
     reservationStatus: {
       type: 'string',
-      enum: ['available', 'reserved_by_me', 'reserved_by_other'],
+      enum: ['available', 'reserved_by_me', 'reserved_by_other', 'reserved_by_me_sibling'],
     },
+  },
+} as const;
+
+export const publicItemGroupSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['id', 'name', 'description', 'coverItemId', 'coverImage'],
+  properties: {
+    id: { type: 'string', minLength: 1 },
+    name: { type: 'string', minLength: 1, maxLength: 120 },
+    description: { type: 'string', maxLength: 4000 },
+    coverItemId: { type: ['string', 'null'], minLength: 1 },
+    coverImage: { anyOf: [itemImageSchema, { type: 'null' }] },
   },
 } as const;
 
@@ -335,12 +365,16 @@ export const viewPreviewResponseSchema = {
 export const publicViewResponseSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['view', 'items', 'displayCurrency', 'fxUpdatedAt', 'hasVisitorSession'],
+  required: ['view', 'items', 'groups', 'displayCurrency', 'fxUpdatedAt', 'hasVisitorSession'],
   properties: {
     view: publicViewSummarySchema,
     items: {
       type: 'array',
       items: publicItemSchema,
+    },
+    groups: {
+      type: 'array',
+      items: publicItemGroupSchema,
     },
     displayCurrency: { type: ['string', 'null'], pattern: ISO_CURRENCY_PATTERN.source },
     fxUpdatedAt: { type: ['string', 'null'] },

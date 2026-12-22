@@ -145,7 +145,6 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.decorate('fxService', fxService);
 
   const reservationsRepository = new ReservationsRepository(options.db);
-  const reservationStatusResolver = createReservationStatusResolver(reservationsRepository);
 
   const uploadsDir = path.join(config.dataDir, 'uploads');
   const groupsRepository = new GroupsRepository(options.db);
@@ -170,11 +169,16 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     uploadsDir,
     logger: app.log,
   });
+  const reservationStatusResolver = createReservationStatusResolver(
+    reservationsRepository,
+    itemsService,
+  );
 
   const viewsRepository = new ViewsRepository(options.db);
   const viewsService = new ViewsService({
     repository: viewsRepository,
     itemsService,
+    groupsService,
     fxService,
     clock,
     appOrigin: config.appOrigin,
@@ -184,6 +188,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const reservationsService = new ReservationsService({
     repository: reservationsRepository,
     viewsService,
+    itemsService,
     clock,
   });
 

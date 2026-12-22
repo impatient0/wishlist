@@ -8,6 +8,7 @@ import {
   normalizeRecoveryCode,
   sha256Hex,
 } from '../../lib/tokens.js';
+import type { ItemsService } from '../items/service.js';
 import type { ReservationStatus } from '../views/schemas.js';
 import type {
   ReservationProjection,
@@ -43,6 +44,7 @@ export interface RecoverSessionResult {
 export interface ReservationsServiceOptions {
   repository: ReservationsRepository;
   viewsService: ViewsService;
+  itemsService: ItemsService;
   clock: Clock;
 }
 
@@ -53,9 +55,10 @@ function hashOptionalCookie(visitorCookieToken: string | undefined): string | nu
   return sha256Hex(visitorCookieToken);
 }
 
-// Standalone projection resolver injected into ViewsService to keep module wiring acyclic (ADRs 0002, 0004 & 0006).
+// Standalone projection resolver injected into ViewsService to keep module wiring acyclic (ADRs 0002, 0004, 0006 & 0009).
 export function createReservationStatusResolver(
   repository: ReservationsRepository,
+  itemsService: ItemsService,
 ): ReservationStatusResolver {
   return {
     resolveForItems(
@@ -74,13 +77,53 @@ export function createReservationStatusResolver(
         };
       }
 
-      const ownersByItemId = repository.findReservationsByItemIds(itemIds);
+      // ADR 0009: include all catalog-wide group members (including filtered-out or archived siblings) when resolving status.
+      const groupByItemId = itemsService.findGroupIdsByItemIds(itemIds);
+      const uniqueGroupIds = new Set(groupByItemId.values());
+      const lookupItemIds = new Set(itemIds);
+      const groupMembers = new Map<string, string[]>();
+
+      if (uniqueGroupIds.size > 0) {
+        const allItemIdsByGroup = itemsService.listAllItemIdsByGroup();
+        for (const groupId of uniqueGroupIds) {
+          const members = allItemIdsByGroup.get(groupId) ?? [];
+          groupMembers.set(groupId, members);
+          for (const memberId of members) {
+            lookupItemIds.add(memberId);
+          }
+        }
+      }
+
+      const ownersByItemId = repository.findReservationsByItemIds([...lookupItemIds]);
+      const groupReservationOwner = new Map<string, string>();
+      for (const [groupId, members] of groupMembers) {
+        for (const memberId of members) {
+          const ownerSessionId = ownersByItemId.get(memberId);
+          if (ownerSessionId !== undefined) {
+            groupReservationOwner.set(groupId, ownerSessionId);
+            break;
+          }
+        }
+      }
+
       for (const itemId of itemIds) {
-        const ownerSessionId = ownersByItemId.get(itemId);
-        if (ownerSessionId === undefined) {
+        const directOwner = ownersByItemId.get(itemId);
+        if (directOwner !== undefined) {
+          statusesByItemId.set(
+            itemId,
+            visitorSessionId !== null && directOwner === visitorSessionId
+              ? 'reserved_by_me'
+              : 'reserved_by_other',
+          );
+          continue;
+        }
+
+        const groupId = groupByItemId.get(itemId);
+        const groupOwner = groupId !== undefined ? groupReservationOwner.get(groupId) : undefined;
+        if (groupOwner === undefined) {
           statusesByItemId.set(itemId, 'available');
-        } else if (visitorSessionId !== null && ownerSessionId === visitorSessionId) {
-          statusesByItemId.set(itemId, 'reserved_by_me');
+        } else if (visitorSessionId !== null && groupOwner === visitorSessionId) {
+          statusesByItemId.set(itemId, 'reserved_by_me_sibling');
         } else {
           statusesByItemId.set(itemId, 'reserved_by_other');
         }
@@ -94,15 +137,17 @@ export function createReservationStatusResolver(
   };
 }
 
-// No-account visitor reservations, cookie lifecycle, and Crockford recovery flows (ADRs 0004 & 0006).
+// No-account visitor reservations, cookie lifecycle, and Crockford recovery flows (ADRs 0004, 0006 & 0009).
 export class ReservationsService {
   private readonly repository: ReservationsRepository;
   private readonly viewsService: ViewsService;
+  private readonly itemsService: ItemsService;
   private readonly clock: Clock;
 
   constructor(options: ReservationsServiceOptions) {
     this.repository = options.repository;
     this.viewsService = options.viewsService;
+    this.itemsService = options.itemsService;
     this.clock = options.clock;
   }
 
@@ -119,10 +164,17 @@ export class ReservationsService {
     const holder: { minted: { recoveryCode: string; cookieToken: string } | null } = {
       minted: null,
     };
-    const createdVisitor = this.repository.reserveItem({
+    const result = this.repository.reserveItem({
       itemId,
       existingCookieTokenHash: hashOptionalCookie(visitorCookieToken),
       nowIso: this.clock().toISOString(),
+      getGroupMemberIds: (targetItemId) => {
+        const groupId = this.itemsService.findGroupIdsByItemIds([targetItemId]).get(targetItemId);
+        if (groupId === undefined) {
+          return [targetItemId];
+        }
+        return this.itemsService.listItemIdsByGroupId(groupId);
+      },
       createNewVisitor: () => {
         const recoveryCode = generateRecoveryCode();
         const cookieToken = generateToken(32);
@@ -135,7 +187,7 @@ export class ReservationsService {
       },
     });
 
-    if (createdVisitor && holder.minted !== null) {
+    if (result.createdVisitor && holder.minted !== null) {
       return {
         body: {
           itemId,
@@ -146,12 +198,19 @@ export class ReservationsService {
       };
     }
 
-    return {
-      body: {
-        itemId,
-        reservationStatus: 'reserved_by_me',
-      },
-    };
+    const body: ReserveItemResponse =
+      result.switchedFromItemId !== undefined
+        ? {
+            itemId,
+            reservationStatus: 'reserved_by_me',
+            switchedFromItemId: result.switchedFromItemId,
+          }
+        : {
+            itemId,
+            reservationStatus: 'reserved_by_me',
+          };
+
+    return { body };
   }
 
   unreserveItem(

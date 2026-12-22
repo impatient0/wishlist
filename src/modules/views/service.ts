@@ -4,6 +4,7 @@ import { NotFoundError, ValidationError } from '../../lib/errors.js';
 import { fromMinorUnits, ISO_CURRENCY_PATTERN, toMinorUnits } from '../../lib/money.js';
 import { generateSlug } from '../../lib/tokens.js';
 import { normalizeCurrencyCode, type FxService } from '../fx/service.js';
+import type { GroupsService } from '../groups/service.js';
 import type { MoneyDto } from '../items/schemas.js';
 import {
   normalizeTag,
@@ -17,6 +18,7 @@ import type {
   DeleteViewResponse,
   PreviewItemDto,
   PublicItemDto,
+  PublicItemGroupDto,
   PublicViewResponse,
   ReservationStatus,
   UpdateViewBody,
@@ -45,6 +47,7 @@ export interface ReservationStatusResolver {
 export interface ViewsServiceOptions {
   repository: ViewsRepository;
   itemsService: ItemsService;
+  groupsService: GroupsService;
   fxService: FxService;
   clock: Clock;
   appOrigin: string;
@@ -112,6 +115,7 @@ function toPublicItemDto(
   item: ItemRecord,
   convertedPrice: MoneyDto | null,
   reservationStatus: ReservationStatus,
+  projectedGroupId: string | null,
 ): PublicItemDto {
   const adminItem = toAdminItemDto(item);
   return {
@@ -123,14 +127,16 @@ function toPublicItemDto(
     convertedPrice,
     tags: adminItem.tags,
     image: adminItem.image,
+    groupId: projectedGroupId,
     reservationStatus,
   };
 }
 
-// Saved views CRUD, dynamic/manual evaluation, and spoiler-safe preview/public projection (ADRs 0003, 0004 & 0006).
+// Saved views CRUD, dynamic/manual evaluation, and spoiler-safe preview/public projection (ADRs 0003, 0004, 0006 & 0009).
 export class ViewsService {
   private readonly repository: ViewsRepository;
   private readonly itemsService: ItemsService;
+  private readonly groupsService: GroupsService;
   private readonly fxService: FxService;
   private readonly clock: Clock;
   private readonly appOrigin: string;
@@ -139,6 +145,7 @@ export class ViewsService {
   constructor(options: ViewsServiceOptions) {
     this.repository = options.repository;
     this.itemsService = options.itemsService;
+    this.groupsService = options.groupsService;
     this.fxService = options.fxService;
     this.clock = options.clock;
     this.appOrigin = options.appOrigin;
@@ -313,11 +320,54 @@ export class ViewsService {
       visitorCookieToken,
     );
 
+    // ADR 0009: include a group and expose item.groupId only when >= 2 members survive view evaluation.
+    const visibleItemIdsByGroup = new Map<string, Set<string>>();
+    for (const item of matchedItems) {
+      if (item.groupId === null) {
+        continue;
+      }
+      const existing = visibleItemIdsByGroup.get(item.groupId);
+      if (existing !== undefined) {
+        existing.add(item.id);
+      } else {
+        visibleItemIdsByGroup.set(item.groupId, new Set([item.id]));
+      }
+    }
+
+    const survivorGroupIds = new Set<string>();
+    for (const [groupId, memberIds] of visibleItemIdsByGroup) {
+      if (memberIds.size >= 2) {
+        survivorGroupIds.add(groupId);
+      }
+    }
+
+    const groups: PublicItemGroupDto[] = [];
+    if (survivorGroupIds.size > 0) {
+      for (const group of this.groupsService.listGroups()) {
+        if (!survivorGroupIds.has(group.id)) {
+          continue;
+        }
+        const visibleIds = visibleItemIdsByGroup.get(group.id)!;
+        groups.push({
+          id: group.id,
+          name: group.name,
+          description: group.description,
+          // Redact coverItemId when the referenced item is filtered out or archived in this view (ADR 0009).
+          coverItemId:
+            group.coverItemId !== null && visibleIds.has(group.coverItemId)
+              ? group.coverItemId
+              : null,
+          coverImage: group.coverImage,
+        });
+      }
+    }
+
     const items: PublicItemDto[] = matchedItems.map((item) =>
       toPublicItemDto(
         item,
         this.computeConvertedPrice(item, displayCurrency),
         projection.statusesByItemId.get(item.id) ?? 'available',
+        item.groupId !== null && survivorGroupIds.has(item.groupId) ? item.groupId : null,
       ),
     );
 
@@ -331,6 +381,7 @@ export class ViewsService {
         minPrice: view.minPriceMinor !== null ? fromMinorUnits(view.minPriceMinor) : null,
       },
       items,
+      groups,
       displayCurrency,
       fxUpdatedAt: this.fxService.getUpdatedAt(),
       hasVisitorSession: projection.hasVisitorSession,

@@ -11,12 +11,20 @@ import { sha256Hex } from '../src/lib/tokens.js';
 import { OWNER_SESSION_COOKIE_NAME } from '../src/modules/auth/service.js';
 import { FxRepository } from '../src/modules/fx/repository.js';
 import { FxService } from '../src/modules/fx/service.js';
+import { GroupsRepository } from '../src/modules/groups/repository.js';
+import { GroupsService } from '../src/modules/groups/service.js';
 import { ItemsRepository } from '../src/modules/items/repository.js';
 import { ItemsService } from '../src/modules/items/service.js';
 import { ReservationsRepository } from '../src/modules/reservations/repository.js';
 import { createReservationStatusResolver } from '../src/modules/reservations/service.js';
 import { ViewsRepository } from '../src/modules/views/repository.js';
-import type { PublicItemDto, ViewConfigDto } from '../src/modules/views/schemas.js';
+import type {
+  PublicItemDto,
+  PublicItemGroupDto,
+  PublicViewResponse,
+  ReservationStatus,
+  ViewConfigDto,
+} from '../src/modules/views/schemas.js';
 import { ViewsService, type ReservationStatusResolver } from '../src/modules/views/service.js';
 import { buildServer } from '../src/server.js';
 
@@ -70,6 +78,7 @@ const EXPECTED_PUBLIC_VIEW_SUMMARY_KEYS = [
 const EXPECTED_PUBLIC_ITEM_KEYS = [
   'convertedPrice',
   'description',
+  'groupId',
   'id',
   'image',
   'link',
@@ -77,6 +86,14 @@ const EXPECTED_PUBLIC_ITEM_KEYS = [
   'price',
   'reservationStatus',
   'tags',
+];
+
+const EXPECTED_PUBLIC_GROUP_KEYS = [
+  'coverImage',
+  'coverItemId',
+  'description',
+  'id',
+  'name',
 ];
 
 const SPOILER_FIELDS = [
@@ -204,13 +221,23 @@ describe('saved views CRUD, evaluation, and public read', () => {
 
   function createViewsService(): ViewsService {
     const reservationsRepository = new ReservationsRepository(db);
+    const groupsRepository = new GroupsRepository(db);
     const itemsService = new ItemsService({
       repository: new ItemsRepository(db, {
         isItemReserved: (itemId) => reservationsRepository.isItemReserved(itemId),
         countReservedItems: (itemIds) => reservationsRepository.countReservedItems(itemIds),
-        groupExists: () => false,
-        clearGroupCoverItemIfMatches: () => false,
+        groupExists: (groupId) => groupsRepository.exists(groupId),
+        clearGroupCoverItemIfMatches: (groupId, itemId, nowIso) =>
+          groupsRepository.clearCoverItemIfMatches(groupId, itemId, nowIso),
       }),
+      clock: clock.now,
+      uploadsDir: path.join(tempDir, 'uploads'),
+      logger: { warn: () => {} },
+    });
+    const groupsService = new GroupsService({
+      repository: groupsRepository,
+      itemsService,
+      countReservedItems: (itemIds) => reservationsRepository.countReservedItems(itemIds),
       clock: clock.now,
       uploadsDir: path.join(tempDir, 'uploads'),
       logger: { warn: () => {} },
@@ -223,10 +250,14 @@ describe('saved views CRUD, evaluation, and public read', () => {
     return new ViewsService({
       repository: new ViewsRepository(db),
       itemsService,
+      groupsService,
       fxService,
       clock: clock.now,
       appOrigin: TEST_APP_ORIGIN,
-      reservationStatusResolver: createReservationStatusResolver(reservationsRepository),
+      reservationStatusResolver: createReservationStatusResolver(
+        reservationsRepository,
+        itemsService,
+      ),
     });
   }
 
@@ -249,7 +280,8 @@ describe('saved views CRUD, evaluation, and public read', () => {
     price?: { amount: number; currency: string } | null;
     tags?: string[];
     imageUrl?: string | null;
-  }): Promise<{ id: string; name: string }> {
+    groupId?: string | null;
+  }): Promise<{ id: string; name: string; groupId: string | null }> {
     const res = await app.inject({
       method: 'POST',
       url: '/api/admin/items',
@@ -258,6 +290,23 @@ describe('saved views CRUD, evaluation, and public read', () => {
     });
     assert.equal(res.statusCode, 201, res.body);
     return res.json().item;
+  }
+
+  async function createGroup(input: {
+    name: string;
+    description?: string;
+    itemIds?: string[];
+    coverItemId?: string | null;
+    coverImageUrl?: string | null;
+  }): Promise<{ id: string; name: string }> {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/admin/groups',
+      headers: authBearerHeaders(),
+      payload: input,
+    });
+    assert.equal(res.statusCode, 201, res.body);
+    return res.json().group;
   }
 
   async function createView(payload: Record<string, unknown>): Promise<ViewConfigDto> {
@@ -768,6 +817,7 @@ describe('saved views CRUD, evaluation, and public read', () => {
     assert.equal(publicBody.displayCurrency, 'EUR');
     assert.equal(publicBody.fxUpdatedAt, '2026-12-20T10:00:00.000Z');
     assert.equal(publicBody.hasVisitorSession, false);
+    assert.deepEqual(publicBody.groups, []);
 
     const publicItems = publicBody.items as PublicItemDto[];
     assert.deepEqual(
@@ -783,6 +833,7 @@ describe('saved views CRUD, evaluation, and public read', () => {
     );
     for (const item of publicItems) {
       assert.deepEqual(Object.keys(item).sort(), EXPECTED_PUBLIC_ITEM_KEYS);
+      assert.equal(item.groupId, null);
       const expectedStatus =
         item.id === matchingRub.id || item.id === matchingUsd.id
           ? 'reserved_by_other'
@@ -955,13 +1006,23 @@ describe('saved views CRUD, evaluation, and public read', () => {
 
   it('projects visitor-scoped reservation status through the injected ReservationStatusResolver seam', () => {
     const reservationsRepository = new ReservationsRepository(db);
+    const groupsRepository = new GroupsRepository(db);
     const itemsService = new ItemsService({
       repository: new ItemsRepository(db, {
         isItemReserved: (itemId) => reservationsRepository.isItemReserved(itemId),
         countReservedItems: (itemIds) => reservationsRepository.countReservedItems(itemIds),
-        groupExists: () => false,
-        clearGroupCoverItemIfMatches: () => false,
+        groupExists: (groupId) => groupsRepository.exists(groupId),
+        clearGroupCoverItemIfMatches: (groupId, itemId, nowIso) =>
+          groupsRepository.clearCoverItemIfMatches(groupId, itemId, nowIso),
       }),
+      clock: clock.now,
+      uploadsDir: path.join(tempDir, 'uploads'),
+      logger: { warn: () => {} },
+    });
+    const groupsService = new GroupsService({
+      repository: groupsRepository,
+      itemsService,
+      countReservedItems: (itemIds) => reservationsRepository.countReservedItems(itemIds),
       clock: clock.now,
       uploadsDir: path.join(tempDir, 'uploads'),
       logger: { warn: () => {} },
@@ -975,12 +1036,15 @@ describe('saved views CRUD, evaluation, and public read', () => {
     const resolver: ReservationStatusResolver = {
       resolveForItems: (itemIds, visitorCookieToken) => {
         seenTokens.push(visitorCookieToken);
-        const statusesByItemId = new Map<string, 'available' | 'reserved_by_me' | 'reserved_by_other'>();
+        const statusesByItemId = new Map<string, ReservationStatus>();
         if (itemIds[0] !== undefined) {
           statusesByItemId.set(itemIds[0], 'reserved_by_me');
         }
         if (itemIds[1] !== undefined) {
           statusesByItemId.set(itemIds[1], 'reserved_by_other');
+        }
+        if (itemIds[2] !== undefined) {
+          statusesByItemId.set(itemIds[2], 'reserved_by_me_sibling');
         }
         return {
           hasVisitorSession: visitorCookieToken !== undefined,
@@ -991,6 +1055,7 @@ describe('saved views CRUD, evaluation, and public read', () => {
     const viewsService = new ViewsService({
       repository: new ViewsRepository(db),
       itemsService,
+      groupsService,
       fxService,
       clock: clock.now,
       appOrigin: TEST_APP_ORIGIN,
@@ -1000,18 +1065,262 @@ describe('saved views CRUD, evaluation, and public read', () => {
     const i1 = itemsService.createItem({ name: 'One' });
     const i2 = itemsService.createItem({ name: 'Two' });
     const i3 = itemsService.createItem({ name: 'Three' });
+    const i4 = itemsService.createItem({ name: 'Four' });
     const view = viewsService.createView({
       name: 'Seam Test',
       selectionMode: 'manual',
-      includedItemIds: [i1.id, i2.id, i3.id],
+      includedItemIds: [i1.id, i2.id, i3.id, i4.id],
     });
 
     const res = viewsService.getPublicView(view.slug, {}, 'visitor-cookie-123');
     assert.deepEqual(seenTokens, ['visitor-cookie-123']);
     assert.equal(res.hasVisitorSession, true);
+    assert.deepEqual(res.groups, []);
     assert.deepEqual(
       res.items.map((item) => item.reservationStatus),
-      ['reserved_by_me', 'reserved_by_other', 'available'],
+      ['reserved_by_me', 'reserved_by_other', 'reserved_by_me_sibling', 'available'],
     );
+  });
+
+  it('projects groups[] with single-survivor omission, hidden coverItemId redaction, and cross-view/archived sibling reservation statuses', async () => {
+    seedFxSnapshot(db, { USD: 1, EUR: 0.9, RUB: 100 }, '2026-12-20T10:00:00.000Z');
+
+    const kbCheap = await createItem({
+      name: 'KB Cheap',
+      price: { amount: 100, currency: 'USD' },
+      tags: ['tech'],
+    });
+    const kbMid = await createItem({
+      name: 'KB Mid',
+      price: { amount: 250, currency: 'USD' },
+      tags: ['tech'],
+    });
+    const kbExpensive = await createItem({
+      name: 'KB Expensive',
+      price: { amount: 500, currency: 'USD' },
+      tags: ['tech'],
+    });
+    const g1 = await createGroup({
+      name: 'Mechanical Keyboard',
+      description: 'Pick one option',
+      itemIds: [kbCheap.id, kbMid.id, kbExpensive.id],
+      coverItemId: kbExpensive.id,
+    });
+
+    clock.advanceMs(1_000);
+    const mugA = await createItem({
+      name: 'Mug A',
+      price: { amount: 120, currency: 'USD' },
+      tags: ['home'],
+    });
+    const mugB = await createItem({
+      name: 'Mug B',
+      price: { amount: 150, currency: 'USD' },
+      tags: ['home'],
+    });
+    const g2 = await createGroup({
+      name: 'Ceramic Mug',
+      description: 'Dedicated cover',
+      itemIds: [mugA.id, mugB.id],
+      coverImageUrl: 'https://example.com/mug-cover.jpg',
+    });
+
+    clock.advanceMs(1_000);
+    const lampA = await createItem({
+      name: 'Lamp A',
+      price: { amount: 130, currency: 'USD' },
+      tags: ['home'],
+    });
+    const lampB = await createItem({
+      name: 'Lamp B',
+      price: { amount: 160, currency: 'USD' },
+      tags: ['home'],
+    });
+    const g3 = await createGroup({
+      name: 'Desk Lamp',
+      description: 'Visible item cover',
+      itemIds: [lampA.id, lampB.id],
+      coverItemId: lampA.id,
+    });
+
+    const budgetView = await createView({
+      name: 'Budget <= 200',
+      selectionMode: 'dynamic',
+      filterCurrency: 'USD',
+      maxPrice: 200,
+    });
+    const midRangeView = await createView({
+      name: 'Mid <= 300',
+      selectionMode: 'dynamic',
+      filterCurrency: 'USD',
+      maxPrice: 300,
+    });
+    const fullView = await createView({
+      name: 'Full View',
+      selectionMode: 'dynamic',
+    });
+
+    // Reserve kbExpensive as visitor1 in fullView, and create visitor2 with an unrelated item.
+    const unrelated = await createItem({ name: 'Unrelated', price: { amount: 25, currency: 'USD' } });
+    const v1Reserve = await app.inject({
+      method: 'POST',
+      url: `/api/public/views/${fullView.slug}/items/${kbExpensive.id}/reserve`,
+    });
+    assert.equal(v1Reserve.statusCode, 200, v1Reserve.body);
+    const v1Cookie = v1Reserve.cookies.find((c) => c.name === 'visitor_session')!.value;
+
+    const v2Reserve = await app.inject({
+      method: 'POST',
+      url: `/api/public/views/${fullView.slug}/items/${unrelated.id}/reserve`,
+    });
+    assert.equal(v2Reserve.statusCode, 200, v2Reserve.body);
+    const v2Cookie = v2Reserve.cookies.find((c) => c.name === 'visitor_session')!.value;
+
+    // Budget view: G1 has only 1 survivor (kbCheap) -> omitted from groups[], groupId projected as null,
+    // yet reservationStatus still reflects cross-view reservation on filtered-out kbExpensive.
+    const budgetV1Res = await app.inject({
+      method: 'GET',
+      url: `/api/public/views/${budgetView.slug}`,
+      cookies: { visitor_session: v1Cookie },
+    });
+    assert.equal(budgetV1Res.statusCode, 200, budgetV1Res.body);
+    const budgetV1 = budgetV1Res.json() as PublicViewResponse;
+    assert.deepEqual(
+      budgetV1.groups.map((g) => g.id),
+      [g3.id, g2.id],
+    );
+    for (const group of budgetV1.groups) {
+      assert.deepEqual(Object.keys(group).sort(), EXPECTED_PUBLIC_GROUP_KEYS);
+    }
+    assert.deepEqual(budgetV1.groups[0], {
+      id: g3.id,
+      name: 'Desk Lamp',
+      description: 'Visible item cover',
+      coverItemId: lampA.id,
+      coverImage: null,
+    });
+    assert.deepEqual(budgetV1.groups[1], {
+      id: g2.id,
+      name: 'Ceramic Mug',
+      description: 'Dedicated cover',
+      coverItemId: null,
+      coverImage: {
+        kind: 'url',
+        url: 'https://example.com/mug-cover.jpg',
+        width: null,
+        height: null,
+        bgColor: null,
+        contentBox: null,
+      },
+    });
+    const budgetV1ById = new Map(budgetV1.items.map((i) => [i.id, i]));
+    assert.equal(budgetV1ById.get(kbCheap.id)?.groupId, null);
+    assert.equal(budgetV1ById.get(kbCheap.id)?.reservationStatus, 'reserved_by_me_sibling');
+    assert.equal(budgetV1ById.get(mugA.id)?.groupId, g2.id);
+    assert.equal(budgetV1ById.get(mugB.id)?.groupId, g2.id);
+    assert.equal(budgetV1ById.get(lampA.id)?.groupId, g3.id);
+    assert.equal(budgetV1ById.get(lampB.id)?.groupId, g3.id);
+
+    // For visitor2 and anonymous callers, kbCheap shows reserved_by_other with groupId: null.
+    for (const cookies of [{ visitor_session: v2Cookie }, {}] as Array<Record<string, string>>) {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/public/views/${budgetView.slug}`,
+        cookies,
+      });
+      assert.equal(res.statusCode, 200);
+      const body = res.json() as PublicViewResponse;
+      const cheapItem = body.items.find((i) => i.id === kbCheap.id);
+      assert.equal(cheapItem?.groupId, null);
+      assert.equal(cheapItem?.reservationStatus, 'reserved_by_other');
+    }
+
+    // Mid-range view: G1 has 2 survivors (kbCheap, kbMid) while coverItemId (kbExpensive) is filtered out ->
+    // G1 is included, both visible items keep groupId=g1.id, and coverItemId is redacted to null.
+    const midV1Res = await app.inject({
+      method: 'GET',
+      url: `/api/public/views/${midRangeView.slug}`,
+      cookies: { visitor_session: v1Cookie },
+    });
+    assert.equal(midV1Res.statusCode, 200);
+    const midV1 = midV1Res.json() as PublicViewResponse;
+    const midG1 = midV1.groups.find((g) => g.id === g1.id) as PublicItemGroupDto;
+    assert.deepEqual(midG1, {
+      id: g1.id,
+      name: 'Mechanical Keyboard',
+      description: 'Pick one option',
+      coverItemId: null,
+      coverImage: null,
+    });
+    assert.equal(midV1.items.find((i) => i.id === kbCheap.id)?.groupId, g1.id);
+    assert.equal(midV1.items.find((i) => i.id === kbMid.id)?.groupId, g1.id);
+    assert.equal(midV1.items.find((i) => i.id === kbCheap.id)?.reservationStatus, 'reserved_by_me_sibling');
+    assert.equal(midV1.items.find((i) => i.id === kbMid.id)?.reservationStatus, 'reserved_by_me_sibling');
+
+    // Full view: G1 has all 3 survivors -> coverItemId is exposed, statuses differentiate target vs siblings.
+    const fullV1Res = await app.inject({
+      method: 'GET',
+      url: `/api/public/views/${fullView.slug}`,
+      cookies: { visitor_session: v1Cookie },
+    });
+    const fullV1 = fullV1Res.json() as PublicViewResponse;
+    assert.equal(fullV1.groups.find((g) => g.id === g1.id)?.coverItemId, kbExpensive.id);
+    assert.equal(fullV1.items.find((i) => i.id === kbExpensive.id)?.reservationStatus, 'reserved_by_me');
+    assert.equal(fullV1.items.find((i) => i.id === kbMid.id)?.reservationStatus, 'reserved_by_me_sibling');
+    assert.equal(fullV1.items.find((i) => i.id === kbCheap.id)?.reservationStatus, 'reserved_by_me_sibling');
+
+    // Archiving kbExpensive (still reserved) and mugB leaves G2 as a single survivor (omitted)
+    // while G1 keeps 2 active survivors and still reflects the archived sibling's reservation.
+    await app.inject({
+      method: 'POST',
+      url: `/api/admin/items/${kbExpensive.id}/archive`,
+      headers: authBearerHeaders(),
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/admin/items/${mugB.id}/archive`,
+      headers: authBearerHeaders(),
+    });
+
+    const afterArchiveV1 = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/public/views/${fullView.slug}`,
+        cookies: { visitor_session: v1Cookie },
+      })
+    ).json() as PublicViewResponse;
+    assert.deepEqual(
+      afterArchiveV1.groups.map((g) => g.id),
+      [g3.id, g1.id],
+    );
+    assert.equal(afterArchiveV1.groups.find((g) => g.id === g1.id)?.coverItemId, null);
+    assert.equal(afterArchiveV1.items.find((i) => i.id === mugA.id)?.groupId, null);
+    assert.equal(afterArchiveV1.items.find((i) => i.id === kbCheap.id)?.reservationStatus, 'reserved_by_me_sibling');
+    assert.equal(afterArchiveV1.items.find((i) => i.id === kbMid.id)?.reservationStatus, 'reserved_by_me_sibling');
+
+    const afterArchiveAnon = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/public/views/${fullView.slug}`,
+      })
+    ).json() as PublicViewResponse;
+    assert.equal(afterArchiveAnon.items.find((i) => i.id === kbCheap.id)?.reservationStatus, 'reserved_by_other');
+
+    // Admin preview keeps raw groupId and omits groups[] and all reservation state.
+    const previewRes = await app.inject({
+      method: 'GET',
+      url: `/api/admin/views/${budgetView.id}/preview`,
+      headers: authBearerHeaders(),
+    });
+    assert.equal(previewRes.statusCode, 200);
+    const previewBody = previewRes.json() as Record<string, unknown>;
+    assert.equal('groups' in previewBody, false);
+    assert.equal(
+      (previewBody['items'] as Array<Record<string, unknown>>).find((i) => i['id'] === kbCheap.id)?.['groupId'],
+      g1.id,
+    );
+    for (const item of previewBody['items'] as Array<Record<string, unknown>>) {
+      assertNoSpoilerFields(item, EXPECTED_PREVIEW_ITEM_KEYS);
+    }
   });
 });
