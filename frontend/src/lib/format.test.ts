@@ -6,6 +6,7 @@ import {
   formatItemNumber,
   formatLongDate,
   formatMoney,
+  formatPriceRange,
   formatShortDate,
 } from './format';
 
@@ -67,5 +68,67 @@ describe('formatting helpers', () => {
 
     expect(formatDateTime('2026-12-20T12:30:00.000Z', 'ru')).toMatch(/20\.12\.2026/);
     expect(formatDateTime('bad', 'ru')).toBe('bad');
+  });
+
+  it('formats group price ranges cleanly across RU and EN locales', () => {
+    const usdRange = [
+      { price: { amount: 210, currency: 'USD' }, convertedPrice: null },
+      { price: { amount: 495, currency: 'USD' }, convertedPrice: null },
+    ];
+    expect(formatPriceRange(usdRange, 'en')).toBe('$210 – $495');
+    expect(formatPriceRange(usdRange, 'ru')).toBe('210 – 495\u00A0$');
+
+    const equalPrices = [
+      { price: { amount: 340, currency: 'USD' }, convertedPrice: null },
+      { price: { amount: 340, currency: 'USD' }, convertedPrice: null },
+    ];
+    expect(formatPriceRange(equalPrices, 'en')).toBe('$340');
+    expect(formatPriceRange(equalPrices, 'ru')).toBe('340\u00A0$');
+
+    const convertedRange = [
+      {
+        price: { amount: 210, currency: 'USD' },
+        convertedPrice: { amount: 19320, currency: 'RUB' },
+      },
+      {
+        price: { amount: 495, currency: 'USD' },
+        convertedPrice: { amount: 45540, currency: 'RUB' },
+      },
+    ];
+    expect(formatPriceRange(convertedRange, 'ru')).toBe('≈\u00A019\u00A0320 – 45\u00A0540\u00A0₽');
+    expect(formatPriceRange(convertedRange, 'en')).toBe('≈\u00A0₽19,320 – ₽45,540');
+
+    const sameDisplayCurrency = [
+      {
+        price: { amount: 210, currency: 'USD' },
+        convertedPrice: { amount: 210, currency: 'USD' },
+      },
+      {
+        price: { amount: 495, currency: 'USD' },
+        convertedPrice: { amount: 495, currency: 'USD' },
+      },
+    ];
+    expect(formatPriceRange(sameDisplayCurrency, 'en')).toBe('$210 – $495');
+
+    const withUnpriced = [
+      { price: { amount: 210, currency: 'USD' }, convertedPrice: null },
+      { price: null, convertedPrice: null },
+    ];
+    expect(formatPriceRange(withUnpriced, 'ru')).toBe('от 210\u00A0$');
+    expect(formatPriceRange(withUnpriced, 'en')).toBe('from $210');
+
+    const allUnpriced = [
+      { price: null, convertedPrice: null },
+      { price: null, convertedPrice: null },
+    ];
+    expect(formatPriceRange(allUnpriced, 'ru')).toBe('Любой бюджет');
+    expect(formatPriceRange(allUnpriced, 'en')).toBe('Any budget');
+
+    const mixedOrig = [
+      { price: { amount: 12000, currency: 'RUB' }, convertedPrice: null },
+      { price: { amount: 210, currency: 'USD' }, convertedPrice: null },
+    ];
+    expect(formatPriceRange(mixedOrig, 'en')).toBe('₽12,000 · $210');
+    expect(formatPriceRange(mixedOrig, 'ru')).toBe('12\u00A0000\u00A0₽ · 210\u00A0$');
   });
 });

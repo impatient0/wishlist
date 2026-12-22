@@ -55,4 +55,21 @@ describe('broadsheet CSS invariants (DESIGN.md §4, §5.2, §5.7, §5.10, §6, �
     expect(cleaned).toMatch(/\.modal-slip\s*\{[^}]*border-top:\s*3px solid var\(--ink\);/);
     expect(cleaned).toMatch(/\.slip-photo-frame img\s*\{[^}]*object-fit:\s*contain;/);
   });
+
+  it('defines Choice Card specimen strips and Group Catalogue Slip layouts with 44px touch targets', () => {
+    const cleaned = stripCssComments(appCss);
+    const finePointerMarker = '@media (hover: hover) and (pointer: fine)';
+    const markerIndex = cleaned.indexOf(finePointerMarker);
+    const touchCss = cleaned.slice(0, markerIndex);
+    const finePointerCss = cleaned.slice(markerIndex);
+
+    expect(cleaned).toMatch(/\.specimen-strip\s*\{[^}]*grid-auto-flow:\s*column;/);
+    expect(cleaned).toMatch(/\.specimen-strip-vertical\s*\{[^}]*grid-auto-flow:\s*row;/);
+    expect(cleaned).toMatch(/\.modal-slip\.modal-slip-group\s*\{[^}]*max-width:\s*640px;/);
+    expect(cleaned).toMatch(/\.cl-drawer\s*\{[^}]*border-top:\s*1px dashed var\(--ink\);/);
+    expect(cleaned).toMatch(/\.group-option:first-child:not\(\.group-option-mine\)\s*\{/);
+    expect(cleaned).toMatch(/\.group-option:last-child:not\(\.group-option-mine\)\s*\{/);
+    expect(touchCss).toMatch(/\.link-btn\s*\{[^}]*min-height:\s*44px;/);
+    expect(finePointerCss).toMatch(/\.link-btn\s*\{[^}]*min-height:\s*0;/);
+  });
 });

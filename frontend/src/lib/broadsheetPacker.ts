@@ -1,6 +1,7 @@
 import type { ImageContentBoxDto, PublicItemDto } from './api';
 import { extractSafeShopLink } from './format';
 import { hashString } from './stamps';
+import type { BroadsheetEntry } from './viewState';
 
 // DESIGN.md §4 & §5.2: deterministic half-cell broadsheet skyline packer and vintage ad visual recipes.
 export type LogicalColumns = 2 | 3 | 4 | 5 | 6;
@@ -29,7 +30,7 @@ export interface AdVisualRecipe {
 }
 
 export interface PlacedAd {
-  item: PublicItemDto;
+  entry: BroadsheetEntry;
   index: number;
   x: number;
   y: number;
@@ -51,9 +52,42 @@ export interface PackResult {
 }
 
 interface CandidateItem {
-  item: PublicItemDto;
+  entry: BroadsheetEntry;
+  proxyItem: PublicItemDto;
   index: number;
   hasPhoto: boolean;
+  stripCount: number | null;
+}
+
+function entryProxyItem(entry: BroadsheetEntry): PublicItemDto {
+  if (entry.kind === 'single') {
+    return entry.item;
+  }
+  return {
+    id: entry.group.id,
+    name: entry.group.name,
+    description: entry.group.description,
+    link: null,
+    price: null,
+    convertedPrice: null,
+    tags: entry.tags,
+    image: entry.cover.mode === 'single-cover' ? entry.cover.image : null,
+    groupId: entry.group.id,
+    reservationStatus: entry.reservationStatus,
+  };
+}
+
+function toCandidateItem(entry: BroadsheetEntry, index: number): CandidateItem {
+  const proxyItem = entryProxyItem(entry);
+  const stripCount =
+    entry.kind === 'group' && entry.cover.mode === 'strip' ? entry.cover.items.length : null;
+  return {
+    entry,
+    proxyItem,
+    index,
+    hasPhoto: stripCount !== null || proxyItem.image !== null,
+    stripCount,
+  };
 }
 
 interface SolveResult {
@@ -341,7 +375,10 @@ export function computePhotoFraming(
 function finalizePlacements(slots: readonly PlacedSlot[], cols: LogicalColumns): PlacedAd[] {
   return slots.map((slot) => ({
     ...slot,
-    framing: computePhotoFraming(slot.item, cols, slot.w, slot.h, slot.layoutVariant),
+    framing:
+      slot.entry.kind === 'group' && slot.entry.cover.mode === 'strip'
+        ? DEFAULT_PHOTO_FRAMING
+        : computePhotoFraming(entryProxyItem(slot.entry), cols, slot.w, slot.h, slot.layoutVariant),
   }));
 }
 
@@ -414,14 +451,78 @@ function itemSlotCost(
   return unmeasuredPhotoLoss(slotAR);
 }
 
-function bestPreferredArea(item: PublicItemDto, cols: LogicalColumns): number {
-  if (item.image === null) {
+// DESIGN.md §4 & §5.2: Choice Card specimen strips prefer 2×1 (3+ options) or 1.5×1 (2 options) on desktop and 1×1.5 (2×3) on mobile.
+function choiceStripSlotCost(stripCount: number, cols: LogicalColumns, w: SubSpan, h: SubSpan): number {
+  if (cols === 2) {
+    // Outweighs single-photo cropLoss deltas so mobile balancing never squishes a 2–3 panel strip into 2×2.
+    return h === 3 ? 0 : 200;
+  }
+  if (stripCount >= 3) {
+    if (w === 4 && h === 2) {
+      return 0;
+    }
+    if (w === 3 && h === 2) {
+      return 6;
+    }
+    if (w === 4 && h === 3) {
+      return 12;
+    }
+    if (w === 3 && h === 3) {
+      return 16;
+    }
+    if (w === 2 && h === 3) {
+      return 18;
+    }
+    if (w === 2 && h === 2) {
+      return 22;
+    }
+    return 30;
+  }
+  if (w === 3 && h === 2) {
+    return 0;
+  }
+  if (w === 4 && h === 2) {
+    return 6;
+  }
+  if (w === 3 && h === 3) {
+    return 12;
+  }
+  if (w === 2 && h === 3) {
+    return 16;
+  }
+  if (w === 4 && h === 3) {
+    return 16;
+  }
+  if (w === 2 && h === 2) {
+    return 18;
+  }
+  return 30;
+}
+
+function candidateSlotCost(
+  cand: Pick<CandidateItem, 'proxyItem' | 'stripCount'>,
+  cols: LogicalColumns,
+  w: SubSpan,
+  h: SubSpan,
+  layoutVariant: AdLayoutVariant,
+): number {
+  if (cand.stripCount !== null) {
+    return choiceStripSlotCost(cand.stripCount, cols, w, h);
+  }
+  return itemSlotCost(cand.proxyItem, cols, w, h, layoutVariant);
+}
+
+function bestPreferredArea(cand: CandidateItem, cols: LogicalColumns): number {
+  if (cand.stripCount !== null) {
+    return cand.stripCount >= 3 ? 8 : 6;
+  }
+  if (cand.proxyItem.image === null) {
     return 4;
   }
   let bestCost = Number.POSITIVE_INFINITY;
   let bestArea = 4;
   for (const [w, h, variant] of CANONICAL_DESKTOP_SLOTS) {
-    const cost = itemSlotCost(item, cols, w, h, variant);
+    const cost = itemSlotCost(cand.proxyItem, cols, w, h, variant);
     if (cost < bestCost) {
       bestCost = cost;
       bestArea = w * h;
@@ -519,8 +620,11 @@ function allowedWidthsForShelf(shelfLen: number): readonly SubSpan[] {
   return [2, 3, 4];
 }
 
-function layoutVariantsForSpan(w: SubSpan, hasPhoto: boolean): readonly AdLayoutVariant[] {
-  if (!hasPhoto) {
+function layoutVariantsForCandidate(
+  cand: CandidateItem,
+  w: SubSpan,
+): readonly AdLayoutVariant[] {
+  if (!cand.hasPhoto || cand.stripCount !== null) {
     return ['stacked'];
   }
   if (w === 3) {
@@ -530,20 +634,19 @@ function layoutVariantsForSpan(w: SubSpan, hasPhoto: boolean): readonly AdLayout
   return w === 4 ? ['split'] : ['stacked'];
 }
 
-function packMobile(items: readonly PublicItemDto[], squareBottom: boolean): PackResult {
+function packMobile(candidates: readonly CandidateItem[], squareBottom: boolean): PackResult {
   const columns: [PlacedSlot[], PlacedSlot[]] = [[], []];
   const heights: [number, number] = [0, 0];
 
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i]!;
+  for (const cand of candidates) {
     // DESIGN.md §4: mobile (< 640px) restricts cards to vertical 1× (h=2) and 1.5× (h=3) only.
-    const cost2 = itemSlotCost(item, 2, 2, 2, 'stacked');
-    const cost3 = itemSlotCost(item, 2, 2, 3, 'stacked');
+    const cost2 = candidateSlotCost(cand, 2, 2, 2, 'stacked');
+    const cost3 = candidateSlotCost(cand, 2, 2, 3, 'stacked');
     const h: SubSpan = cost3 < cost2 ? 3 : 2;
     const colIndex: 0 | 1 = heights[0] <= heights[1] ? 0 : 1;
     columns[colIndex].push({
-      item,
-      index: i,
+      entry: cand.entry,
+      index: cand.index,
       x: colIndex * 2,
       y: heights[colIndex],
       w: 2,
@@ -553,7 +656,7 @@ function packMobile(items: readonly PublicItemDto[], squareBottom: boolean): Pac
     heights[colIndex] += h;
   }
 
-  if (squareBottom && items.length >= 2) {
+  if (squareBottom && candidates.length >= 2) {
     let diff = Math.abs(heights[0] - heights[1]);
     let guard = 0;
     while (diff > 0 && guard < 6) {
@@ -567,9 +670,10 @@ function packMobile(items: readonly PublicItemDto[], squareBottom: boolean): Pac
       for (let i = columns[shortC].length - 1; i >= 0; i -= 1) {
         const card = columns[shortC][i]!;
         if (card.h === 2) {
+          const cand = candidates[card.index]!;
           const delta =
-            itemSlotCost(card.item, 2, 2, 3, 'stacked') -
-            itemSlotCost(card.item, 2, 2, 2, 'stacked');
+            candidateSlotCost(cand, 2, 2, 3, 'stacked') -
+            candidateSlotCost(cand, 2, 2, 2, 'stacked');
           if (delta < stretchDelta) {
             stretchDelta = delta;
             stretchIdx = i;
@@ -582,9 +686,10 @@ function packMobile(items: readonly PublicItemDto[], squareBottom: boolean): Pac
       for (let i = columns[tallC].length - 1; i >= 0; i -= 1) {
         const card = columns[tallC][i]!;
         if (card.h === 3) {
+          const cand = candidates[card.index]!;
           const delta =
-            itemSlotCost(card.item, 2, 2, 2, 'stacked') -
-            itemSlotCost(card.item, 2, 2, 3, 'stacked');
+            candidateSlotCost(cand, 2, 2, 2, 'stacked') -
+            candidateSlotCost(cand, 2, 2, 3, 'stacked');
           if (delta < trimDelta) {
             trimDelta = delta;
             trimIdx = i;
@@ -629,7 +734,7 @@ function packMobile(items: readonly PublicItemDto[], squareBottom: boolean): Pac
 }
 
 function tryDesktopPack(
-  items: readonly PublicItemDto[],
+  initialRemaining: readonly CandidateItem[],
   cols: LogicalColumns,
   targetH: number | null,
   lookahead: number,
@@ -637,13 +742,7 @@ function tryDesktopPack(
 ): DesktopPackAttempt | null {
   const subCols = cols * 2;
   const initialSky = new Array<number>(subCols).fill(0);
-  const initialRemaining: CandidateItem[] = items.map((item, index) => ({
-    item,
-    index,
-    hasPhoto: item.image !== null,
-  }));
-
-  const budget = { left: Math.max(400, items.length * 6) };
+  const budget = { left: Math.max(400, initialRemaining.length * 6) };
 
   function solve(
     sky: readonly number[],
@@ -694,7 +793,7 @@ function tryDesktopPack(
               ? [2, 3]
               : [2]
             : [2, 3, 4];
-        const variants = layoutVariantsForSpan(w, cand.hasPhoto);
+        const variants = layoutVariantsForCandidate(cand, w);
 
         for (const h of hChoices) {
           if (targetH !== null && minY + h > targetH) {
@@ -744,7 +843,7 @@ function tryDesktopPack(
           sharedScore += (Math.max(...nextSky) - minY) * 0.25;
 
           for (const layoutVariant of variants) {
-            const score = sharedScore + itemSlotCost(cand.item, cols, w, h, layoutVariant);
+            const score = sharedScore + candidateSlotCost(cand, cols, w, h, layoutVariant);
             moves.push({ qi, w, h, layoutVariant, score, nextSky });
           }
         }
@@ -764,7 +863,7 @@ function tryDesktopPack(
       const nextPlaced: PlacedSlot[] = [
         ...placed,
         {
-          item: picked.item,
+          entry: picked.entry,
           index: picked.index,
           x,
           y: minY,
@@ -800,18 +899,18 @@ function tryDesktopPack(
   };
 }
 
-function packSimpleFallback(items: readonly PublicItemDto[], cols: LogicalColumns): PackResult {
+function packSimpleFallback(candidates: readonly CandidateItem[], cols: LogicalColumns): PackResult {
   const subCols = cols * 2;
-  const slots: PlacedSlot[] = items.map((item, index) => ({
-    item,
-    index,
-    x: (index % cols) * 2,
-    y: Math.floor(index / cols) * 2,
+  const slots: PlacedSlot[] = candidates.map((cand) => ({
+    entry: cand.entry,
+    index: cand.index,
+    x: (cand.index % cols) * 2,
+    y: Math.floor(cand.index / cols) * 2,
     w: 2,
     h: 2,
     layoutVariant: 'stacked',
   }));
-  const maxH = Math.ceil(items.length / cols) * 2;
+  const maxH = Math.ceil(candidates.length / cols) * 2;
   const usedArea = slots.length * 4;
   return {
     cols,
@@ -836,12 +935,12 @@ function finalizeDesktopAttempt(attempt: DesktopPackAttempt): PackResult {
 
 // DESIGN.md §4: deterministic broadsheet skyline packer with 0 internal holes and best-effort straight bottom edge.
 export function packBroadsheet(
-  items: readonly PublicItemDto[],
+  entries: readonly BroadsheetEntry[],
   cols: LogicalColumns,
   squareBottom = true,
 ): PackResult {
   const subCols = cols * 2;
-  if (items.length === 0) {
+  if (entries.length === 0) {
     return {
       cols,
       subCols,
@@ -852,24 +951,26 @@ export function packBroadsheet(
     };
   }
 
+  const candidates = entries.map((entry, index) => toCandidateItem(entry, index));
+
   if (cols === 2) {
-    return packMobile(items, squareBottom);
+    return packMobile(candidates, squareBottom);
   }
 
   // Tiny filtered rubrics (N < cols): natural left-aligned placement without stretching across the full sheet.
-  if (items.length < cols) {
-    const tiny = tryDesktopPack(items, cols, null, 7, 0);
-    return tiny !== null ? finalizeDesktopAttempt(tiny) : packSimpleFallback(items, cols);
+  if (candidates.length < cols) {
+    const tiny = tryDesktopPack(candidates, cols, null, 7, 0);
+    return tiny !== null ? finalizeDesktopAttempt(tiny) : packSimpleFallback(candidates, cols);
   }
 
   if (squareBottom) {
-    const prefArea = items.reduce((sum, item) => sum + bestPreferredArea(item, cols), 0);
-    const minH = Math.max(2, Math.ceil((items.length * 4) / subCols));
-    const maxH = Math.floor((items.length * 8) / subCols);
+    const prefArea = candidates.reduce((sum, cand) => sum + bestPreferredArea(cand, cols), 0);
+    const minH = Math.max(2, Math.ceil((candidates.length * 4) / subCols));
+    const maxH = Math.floor((candidates.length * 8) / subCols);
     const rawIdealH = Math.min(maxH, Math.max(minH, Math.round(prefArea / subCols)));
     // Keep one half-row of slack below the strict area ceiling when possible so anti-banding can interlock spans.
     const idealH =
-      rawIdealH === maxH && maxH > minH && items.length >= cols * 2 ? maxH - 1 : rawIdealH;
+      rawIdealH === maxH && maxH > minH && candidates.length >= cols * 2 ? maxH - 1 : rawIdealH;
 
     const heightsToTry: number[] = [];
     for (let delta = 0; delta <= 4; delta += 1) {
@@ -891,7 +992,7 @@ export function packBroadsheet(
 
     for (const targetH of heightsToTry) {
       for (const [lookahead, paceWeight] of strategies) {
-        const res = tryDesktopPack(items, cols, targetH, lookahead, paceWeight);
+        const res = tryDesktopPack(candidates, cols, targetH, lookahead, paceWeight);
         if (res !== null && res.bottomGapArea === 0) {
           const totalScore = res.cost + Math.abs(targetH - idealH) * 6;
           if (best === null || totalScore < best.totalScore) {
@@ -910,12 +1011,12 @@ export function packBroadsheet(
     }
   }
 
-  const natural = tryDesktopPack(items, cols, null, 7, 0);
+  const natural = tryDesktopPack(candidates, cols, null, 7, 0);
   if (natural !== null) {
     return finalizeDesktopAttempt(natural);
   }
 
-  return packSimpleFallback(items, cols);
+  return packSimpleFallback(candidates, cols);
 }
 
 // DESIGN.md §5.2: four approved vintage printer's frames (single rule ~40%, double hairline, Oxford bars, dashed coupon; corner-square frame excluded).

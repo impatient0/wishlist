@@ -676,6 +676,110 @@ html[data-mode='dark'] .entry-card.pol-ink {
   white-space: nowrap;
 }
 
+.entry-ribbon-count {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* DESIGN.md §5.2: Unified Choice Card multi-panel ruled specimen strips */
+.specimen-strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  background: var(--card-sunk);
+}
+
+.specimen-strip-vertical {
+  display: grid;
+  grid-auto-flow: row;
+  grid-auto-rows: minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  background: var(--card-sunk);
+}
+
+.specimen-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--card-fg);
+}
+
+.specimen-cell:last-child {
+  border-right: 0;
+}
+
+.specimen-strip-vertical .specimen-cell {
+  border-right: 0;
+  border-bottom: 1px solid var(--card-fg);
+}
+
+.specimen-strip-vertical .specimen-cell:last-child {
+  border-bottom: 0;
+}
+
+.specimen-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.specimen-price-tag {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  background: var(--card-bg);
+  color: var(--card-fg);
+  border-top: 1px solid var(--card-fg);
+  border-left: 1px solid var(--card-fg);
+  font-family: var(--f-mono);
+  font-weight: 700;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  line-height: 1.25;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.entry-card.entry-choice-strip .entry-title,
+.entry-card.entry-choice-card.entry-h3 .entry-title,
+.entry-card.entry-choice-card.entry-h4 .entry-title {
+  text-align: left;
+  margin: 6px 0 0;
+}
+
+.entry-card.entry-choice-card.entry-h3 .entry-desc,
+.entry-card.entry-choice-card.entry-h4 .entry-desc {
+  text-align: left;
+}
+
+.entry-card.entry-choice-strip.entry-h3 .entry-title {
+  font-size: 14px;
+  line-height: 1.22;
+}
+
+.entry-card.entry-choice-strip .entry-desc {
+  -webkit-line-clamp: 2;
+  margin-top: 4px;
+}
+
+.entry-card.entry-choice-strip .entry-footer {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding-top: 7px;
+}
+
 .entry-kicker-row {
   flex-shrink: 0;
   display: flex;
@@ -1484,6 +1588,402 @@ html[data-mode='light'] .entry-card.pol-ink .card-stamp-backing.backing-mine {
   padding: 8px 11px;
 }
 
+.link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  transition: none;
+}
+
+/* DESIGN.md §5.10: Group Catalogue Slip modal (desktop inline + mobile Classifieds Rows drawer) */
+.slip-group-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 4px;
+}
+
+.slip-group-note {
+  font-style: italic;
+  font-size: 14px;
+  color: var(--ink-2);
+  margin: 6px 0 0;
+  line-height: 1.38;
+}
+
+.slip-footer-pair {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.slip-sibling-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.group-option-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.group-option {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--ink);
+}
+
+.group-option:first-child:not(.group-option-mine) {
+  padding-top: 10px;
+}
+
+.group-option:last-child:not(.group-option-mine) {
+  border-bottom: 0;
+  padding-bottom: 6px;
+}
+
+.group-option-mine {
+  background: var(--paper-sunk);
+  border: 1px solid var(--ink);
+  border-left: 4px solid var(--vermilion);
+  padding: 14px;
+  margin: 6px 0 10px;
+}
+
+.group-option-muted {
+  color: var(--ink-2);
+}
+
+.group-option-muted .opt-photo img {
+  filter: grayscale(1) contrast(1.05);
+}
+
+.group-option-muted .opt-title {
+  color: var(--ink-2);
+}
+
+.opt-top-grid {
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.opt-photo {
+  border: 1px solid var(--ink);
+  background: var(--paper-sunk);
+  width: 100%;
+  height: 118px;
+  overflow: hidden;
+}
+
+.opt-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.opt-photo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.opt-head-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 4px;
+}
+
+.opt-num {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
+}
+
+.opt-badge-mine {
+  font-family: var(--f-mono);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--vermilion);
+  border: 1.5px solid var(--vermilion);
+  padding: 1px 6px;
+}
+
+.opt-badge-unavail {
+  font-family: var(--f-mono);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  border: 1px dashed var(--ink-2);
+  padding: 1px 6px;
+}
+
+.opt-title {
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.16;
+  margin: 2px 0 6px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.opt-desc {
+  font-size: 14.5px;
+  line-height: 1.46;
+  color: var(--ink-2);
+  margin: 6px 0 0;
+  white-space: pre-line;
+}
+
+.opt-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-faint);
+}
+
+.opt-price-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+
+/* Mobile Group Modal: Classifieds Rows + inline drawer accordion (DESIGN.md §5.10) */
+.cl-list {
+  border-top: 1px solid var(--ink);
+  border-left: 1px solid var(--ink);
+  margin-top: 8px;
+}
+
+.cl-item {
+  background: var(--paper);
+  border-right: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  min-width: 0;
+}
+
+.cl-item-mine {
+  box-shadow: inset 3px 0 0 var(--vermilion);
+}
+
+.cl-item-muted .row-thumb img,
+.cl-item-muted .cl-drawer-photo img {
+  filter: grayscale(1) contrast(1.05);
+}
+
+.cl-item-muted .cl-title,
+.cl-item-muted .cl-price {
+  color: var(--ink-2);
+}
+
+.cl-row {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  width: 100%;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cl-row[aria-expanded='true'] {
+  background: var(--paper-sunk);
+}
+
+.row-thumb {
+  width: 68px;
+  height: 51px;
+  border: 1px solid var(--ink);
+  background: var(--paper-sunk);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.row-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.row-thumb svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cl-main {
+  min-width: 0;
+}
+
+.cl-title {
+  font-family: var(--f-body);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.22;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cl-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.cl-price {
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cl-status-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.row-stamp-tag {
+  display: inline-block;
+  font-family: var(--f-mono);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1.5px solid currentColor;
+  padding: 1px 5px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.cl-chev {
+  display: inline-block;
+  font-family: var(--f-mono);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.cl-row[aria-expanded='true'] .cl-chev {
+  transform: rotate(180deg);
+}
+
+.cl-drawer {
+  border-top: 1px dashed var(--ink);
+  background: var(--paper-sunk);
+  padding: 11px 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cl-drawer-photo {
+  width: 100%;
+  height: 144px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.cl-drawer-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cl-drawer-photo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cl-drawer-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--rule-faint);
+  border-bottom: 1px solid var(--rule-faint);
+}
+
+.cl-drawer-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  white-space: pre-line;
+}
+
+.cl-drawer-tags {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+  letter-spacing: 0.02em;
+}
+
+.cl-drawer-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
 @media (min-width: 640px) {
   .slip-backdrop {
     align-items: center;
@@ -1494,6 +1994,15 @@ html[data-mode='light'] .entry-card.pol-ink .card-stamp-backing.backing-mine {
     max-width: 540px;
     border: 1px solid var(--ink);
     box-shadow: 6px 6px 0 var(--ink);
+  }
+
+  .modal-slip.modal-slip-group {
+    max-width: 640px;
+  }
+
+  .slip-footer-pair {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
   }
 
   .slip-head {
@@ -1978,7 +2487,12 @@ select.select-field::picker-icon {
     min-height: 0;
   }
 
+  .link-btn {
+    min-height: 0;
+  }
+
   .link:hover,
+  .link-btn:hover,
   .modal-close:hover,
   .recovery-slip-close:hover {
     color: var(--vermilion);

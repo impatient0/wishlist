@@ -13,6 +13,8 @@ interface CatalogueSlipModalProps {
   onClose: () => void;
   onReserve: (itemId: string) => void;
   onUnreserve: (itemId: string) => void;
+  // Provided only when a reserved_by_me item belongs to a group with >= 2 visible options (ADR 0009, DESIGN.md §5.10).
+  onPickAnother?: () => void;
 }
 
 // DESIGN.md §5.10: adaptive Catalogue Slip modal (centred desktop slip on >= 640px, docked bottom editorial sheet on < 640px).
@@ -23,6 +25,7 @@ export function CatalogueSlipModal({
   onClose,
   onReserve,
   onUnreserve,
+  onPickAnother,
 }: CatalogueSlipModalProps) {
   const titleId = useId();
   const dict = getDictionary(locale);
@@ -48,6 +51,7 @@ export function CatalogueSlipModal({
 
   const taken = item.reservationStatus === 'reserved_by_other';
   const mine = item.reservationStatus === 'reserved_by_me';
+  const isSiblingClaimed = item.reservationStatus === 'reserved_by_me_sibling';
   const shopLink = extractSafeShopLink(item.link);
   const kicker =
     item.tags.length > 0 ? item.tags.slice(0, 3).map((tag) => `#${tag}`).join(' · ') : dict.noticeKicker;
@@ -157,6 +161,25 @@ export function CatalogueSlipModal({
         <div className="slip-footer">
           {taken ? (
             <Stamp itemId={item.id} variant="other" label={dict.taken} />
+          ) : mine && onPickAnother ? (
+            <div className="slip-footer-pair">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={isPending}
+                onClick={onPickAnother}
+              >
+                {dict.pickAnother}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isPending}
+                onClick={() => onUnreserve(item.id)}
+              >
+                {isPending ? dict.cancelling : dict.cancel}
+              </button>
+            </div>
           ) : mine ? (
             <button
               type="button"
@@ -166,6 +189,18 @@ export function CatalogueSlipModal({
             >
               {isPending ? dict.cancelling : dict.cancel}
             </button>
+          ) : isSiblingClaimed ? (
+            <div className="slip-sibling-footer">
+              <span className="opt-badge-unavail">{dict.unavailableSibling}</span>
+              <button
+                type="button"
+                className="btn btn-secondary w-full"
+                disabled={isPending}
+                onClick={() => onReserve(item.id)}
+              >
+                {isPending ? dict.switching : dict.switchOption}
+              </button>
+            </div>
           ) : (
             <button
               type="button"

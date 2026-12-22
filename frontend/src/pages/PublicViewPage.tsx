@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CatalogueSlipModal } from '../components/CatalogueSlipModal';
 import { ColophonFooter } from '../components/ColophonFooter';
+import { GroupCatalogueSlipModal } from '../components/GroupCatalogueSlipModal';
 import { ItemEntry } from '../components/ItemEntry';
 import { LangToggle, ModeToggle } from '../components/LangModeToggles';
 import { MastheadNotice } from '../components/MastheadNotice';
@@ -28,12 +29,18 @@ import { buildRecoveryShareUrl } from '../lib/routing';
 import {
   ALL_TAG,
   DISPLAY_CURRENCIES,
+  applyGroupReservation,
+  applyGroupUnreservation,
+  buildBroadsheetEntries,
   collectViewTags,
   countMyReservations,
   filterPublicItems,
-  updateItemReservationStatus,
+  sortGroupOptions,
+  resolveSlipModalAfterUnreserve,
   type AvailabilityFilter,
+  type BroadsheetEntry,
   type DisplayCurrency,
+  type SlipModalState,
 } from '../lib/viewState';
 
 interface PublicViewPageProps {
@@ -82,7 +89,8 @@ export function PublicViewPage({
   const [currency, setCurrency] = useState<DisplayCurrency>('ORIG');
   const [avail, setAvail] = useState<AvailabilityFilter>('available');
   const [selectedTag, setSelectedTag] = useState<string>(ALL_TAG);
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [slipModal, setSlipModal] = useState<SlipModalState | null>(null);
+  const [expandedOptionId, setExpandedOptionId] = useState<string | null>(null);
   const [cols, setCols] = useState<LogicalColumns>(() => readCurrentLogicalColumns());
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [sessionCode, setSessionCode] = useState<string | null>(null);
@@ -92,12 +100,27 @@ export function PublicViewPage({
 
   const recoveryStartedRef = useRef(false);
   const activeCurrencyRef = useRef<DisplayCurrency>('ORIG');
+  const availRef = useRef<AvailabilityFilter>('available');
+  const dataRef = useRef<PublicViewResponse | null>(null);
+  const slipModalRef = useRef<SlipModalState | null>(null);
   const requestSeqRef = useRef(0);
   const today = useMemo(() => new Date(), []);
 
   useEffect(() => {
     activeCurrencyRef.current = currency;
   }, [currency]);
+
+  useEffect(() => {
+    availRef.current = avail;
+  }, [avail]);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+
+  useEffect(() => {
+    slipModalRef.current = slipModal;
+  }, [slipModal]);
 
   useEffect(() => {
     document.title = data ? data.view.name : dict.edition;
@@ -233,8 +256,21 @@ export function PublicViewPage({
     });
   };
 
+  const isGroupBusy = (groupId: string | null): boolean => {
+    if (groupId === null || data === null) {
+      return false;
+    }
+    for (const item of data.items) {
+      if (item.groupId === groupId && pendingIds.has(item.id)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const handleReserve = async (itemId: string) => {
-    if (pendingIds.has(itemId)) {
+    const target = data?.items.find((item) => item.id === itemId);
+    if (pendingIds.has(itemId) || isGroupBusy(target?.groupId ?? null)) {
       return;
     }
     setItemPending(itemId, true);
@@ -245,25 +281,40 @@ export function PublicViewPage({
           ? {
               ...prev,
               hasVisitorSession: true,
-              items: updateItemReservationStatus(prev.items, itemId, 'reserved_by_me'),
+              items: applyGroupReservation(prev.items, itemId, result.switchedFromItemId),
             }
           : prev,
       );
+      const activeModal = slipModalRef.current;
       if (result.recoveryCode) {
         setSessionCode(result.recoveryCode);
         setShowSticker(true);
+        if (activeModal?.kind === 'group') {
+          setExpandedOptionId(itemId);
+        }
+      } else if (result.switchedFromItemId !== undefined) {
+        onToast(dictRef.current.switchedToast);
+        if (activeModal?.kind === 'group' && activeModal.backToItemId !== null) {
+          setSlipModal({ kind: 'single', itemId });
+          setExpandedOptionId(null);
+        } else if (activeModal?.kind === 'group') {
+          setExpandedOptionId(itemId);
+        }
       } else {
-        onToast(dict.reservedToast);
+        onToast(dictRef.current.reservedToast);
+        if (activeModal?.kind === 'group') {
+          setExpandedOptionId(itemId);
+        }
       }
     } catch (err) {
       if (err instanceof ApiError && err.code === 'ALREADY_RESERVED') {
-        onToast(dict.alreadyReserved);
+        onToast(dictRef.current.alreadyReserved);
         void loadView(activeCurrencyRef.current, { background: true });
       } else if (err instanceof ApiError && err.status === 404) {
-        onToast(dict.notFoundHead);
+        onToast(dictRef.current.notFoundHead);
         void loadView(activeCurrencyRef.current, { background: true });
       } else {
-        onToast(dict.actionFailed);
+        onToast(dictRef.current.actionFailed);
       }
     } finally {
       setItemPending(itemId, false);
@@ -271,7 +322,8 @@ export function PublicViewPage({
   };
 
   const handleUnreserve = async (itemId: string) => {
-    if (pendingIds.has(itemId)) {
+    const target = data?.items.find((item) => item.id === itemId);
+    if (pendingIds.has(itemId) || isGroupBusy(target?.groupId ?? null)) {
       return;
     }
     setItemPending(itemId, true);
@@ -281,20 +333,71 @@ export function PublicViewPage({
         prev
           ? {
               ...prev,
-              items: updateItemReservationStatus(prev.items, itemId, 'available'),
+              items: applyGroupUnreservation(prev.items, itemId),
             }
           : prev,
       );
-      onToast(dict.cancelledToast);
+      onToast(dictRef.current.cancelledToast);
+      const nextModal = resolveSlipModalAfterUnreserve(
+        slipModalRef.current,
+        itemId,
+        availRef.current,
+      );
+      if (nextModal !== slipModalRef.current) {
+        slipModalRef.current = nextModal;
+        setSlipModal(nextModal);
+      }
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.status === 404)) {
-        onToast(dict.actionFailed);
+        onToast(dictRef.current.actionFailed);
         void loadView(activeCurrencyRef.current, { background: true });
       } else {
-        onToast(dict.actionFailed);
+        onToast(dictRef.current.actionFailed);
       }
     } finally {
       setItemPending(itemId, false);
+    }
+  };
+
+  const handleSelectEntry = (entry: BroadsheetEntry) => {
+    setExpandedOptionId(null);
+    if (entry.kind === 'group') {
+      setSlipModal({ kind: 'group', groupId: entry.group.id, backToItemId: null });
+    } else {
+      setSlipModal({ kind: 'single', itemId: entry.item.id });
+    }
+  };
+
+  const isBackItemStillReserved = (backToItemId: string | null): boolean =>
+    backToItemId !== null &&
+    (dataRef.current?.items.some(
+      (item) => item.id === backToItemId && item.reservationStatus === 'reserved_by_me',
+    ) ??
+      false);
+
+  const handleCloseGroupModal = () => {
+    const activeModal = slipModalRef.current;
+    const keptExisting =
+      activeModal?.kind === 'group' && isBackItemStillReserved(activeModal.backToItemId);
+    slipModalRef.current = null;
+    setSlipModal(null);
+    setExpandedOptionId(null);
+    if (keptExisting) {
+      onToast(dictRef.current.keptToast);
+    }
+  };
+
+  const handleBackToPick = () => {
+    const activeModal = slipModalRef.current;
+    if (activeModal?.kind === 'group' && activeModal.backToItemId !== null) {
+      const keptExisting = isBackItemStillReserved(activeModal.backToItemId);
+      const nextModal: SlipModalState = { kind: 'single', itemId: activeModal.backToItemId };
+      slipModalRef.current = nextModal;
+      setSlipModal(nextModal);
+      setExpandedOptionId(null);
+      if (keptExisting) {
+        onToast(dictRef.current.keptToast);
+      }
     }
   };
 
@@ -340,17 +443,50 @@ export function PublicViewPage({
   };
 
   const allItems = data?.items ?? [];
+  const allGroups = data?.groups ?? [];
+  const groupsById = useMemo(
+    () => new Map(allGroups.map((group) => [group.id, group])),
+    [allGroups],
+  );
   const tags = useMemo(() => collectViewTags(allItems), [allItems]);
   const mineCount = useMemo(() => countMyReservations(allItems), [allItems]);
+  const totalEntriesCount = useMemo(
+    () => buildBroadsheetEntries(allItems, allGroups).length,
+    [allItems, allGroups],
+  );
   const visibleItems = useMemo(
     () => filterPublicItems(allItems, avail, selectedTag),
     [allItems, avail, selectedTag],
   );
-  const packed = useMemo(() => packBroadsheet(visibleItems, cols, true), [visibleItems, cols]);
-  const selectedItem = useMemo(
-    () => (selectedItemId !== null ? (allItems.find((i) => i.id === selectedItemId) ?? null) : null),
-    [allItems, selectedItemId],
+  const visibleEntries = useMemo(
+    () => buildBroadsheetEntries(visibleItems, allGroups),
+    [visibleItems, allGroups],
   );
+  const packed = useMemo(() => packBroadsheet(visibleEntries, cols, true), [visibleEntries, cols]);
+  const selectedSingleItem = useMemo(
+    () =>
+      slipModal?.kind === 'single'
+        ? (allItems.find((item) => item.id === slipModal.itemId) ?? null)
+        : null,
+    [allItems, slipModal],
+  );
+  const selectedGroup = useMemo(
+    () => (slipModal?.kind === 'group' ? (groupsById.get(slipModal.groupId) ?? null) : null),
+    [groupsById, slipModal],
+  );
+  const selectedGroupItems = useMemo(() => {
+    if (slipModal?.kind !== 'group') {
+      return [];
+    }
+    const members = allItems.filter(
+      (item) =>
+        item.groupId === slipModal.groupId &&
+        (slipModal.backToItemId !== null ||
+          selectedTag === ALL_TAG ||
+          item.tags.includes(selectedTag)),
+    );
+    return sortGroupOptions(members);
+  }, [allItems, selectedTag, slipModal]);
 
   // Reset stale tag selection if a background reload removes the active tag.
   useEffect(() => {
@@ -424,6 +560,19 @@ export function PublicViewPage({
   const hasDescription = data.view.description.trim().length > 0;
   const hasVisitorSession = data.hasVisitorSession;
   const showApproxInColophon = data.displayCurrency !== null;
+  const selectedSingleGroupId = selectedSingleItem?.groupId ?? null;
+  const selectedSingleGroupMemberCount =
+    selectedSingleGroupId !== null
+      ? allItems.filter((item) => item.groupId === selectedSingleGroupId).length
+      : 0;
+  const canPickAnotherOption =
+    selectedSingleItem !== null &&
+    selectedSingleItem.reservationStatus === 'reserved_by_me' &&
+    selectedSingleGroupId !== null &&
+    groupsById.has(selectedSingleGroupId) &&
+    selectedSingleGroupMemberCount >= 2;
+  const activeGroupPendingItemId =
+    selectedGroupItems.find((item) => pendingIds.has(item.id))?.id ?? null;
 
   return (
     <main className="page-shell page-shell-public">
@@ -455,10 +604,10 @@ export function PublicViewPage({
             {budgetText ? (
               <>
                 <span className="font-bold">{budgetText}</span>
-                <span className="t-ink2">{` · ${dict.itemsCount(allItems.length)}`}</span>
+                <span className="t-ink2">{` · ${dict.itemsCount(totalEntriesCount)}`}</span>
               </>
             ) : (
-              <span className="font-bold">{dict.itemsCount(allItems.length)}</span>
+              <span className="font-bold">{dict.itemsCount(totalEntriesCount)}</span>
             )}
           </div>
           <div className="sub-mode">
@@ -571,10 +720,10 @@ export function PublicViewPage({
         {packed.placed.length > 0 ? (
           packed.placed.map((placement) => (
             <ItemEntry
-              key={placement.item.id}
+              key={`${placement.entry.kind}:${placement.entry.id}`}
               placement={placement}
               locale={locale}
-              onSelect={(itemId) => setSelectedItemId(itemId)}
+              onSelect={handleSelectEntry}
             />
           ))
         ) : (
@@ -586,12 +735,44 @@ export function PublicViewPage({
 
       <ColophonFooter locale={locale} showApprox={showApproxInColophon} />
 
-      {selectedItem ? (
+      {selectedSingleItem ? (
         <CatalogueSlipModal
-          item={selectedItem}
+          item={selectedSingleItem}
           locale={locale}
-          isPending={pendingIds.has(selectedItem.id)}
-          onClose={() => setSelectedItemId(null)}
+          isPending={pendingIds.has(selectedSingleItem.id)}
+          onClose={() => setSlipModal(null)}
+          onReserve={(id) => void handleReserve(id)}
+          onUnreserve={(id) => void handleUnreserve(id)}
+          onPickAnother={
+            canPickAnotherOption && selectedSingleGroupId !== null
+              ? () => {
+                  setExpandedOptionId(null);
+                  setSlipModal({
+                    kind: 'group',
+                    groupId: selectedSingleGroupId,
+                    backToItemId: selectedSingleItem.id,
+                  });
+                }
+              : undefined
+          }
+        />
+      ) : null}
+
+      {selectedGroup && selectedGroupItems.length > 0 && slipModal?.kind === 'group' ? (
+        <GroupCatalogueSlipModal
+          group={selectedGroup}
+          items={selectedGroupItems}
+          locale={locale}
+          isMobile={cols === 2}
+          isPending={activeGroupPendingItemId !== null}
+          pendingItemId={activeGroupPendingItemId}
+          backToItemId={slipModal.backToItemId}
+          expandedOptionId={expandedOptionId}
+          onToggleExpanded={(itemId) =>
+            setExpandedOptionId((prev) => (prev === itemId ? null : itemId))
+          }
+          onBackToPick={handleBackToPick}
+          onClose={handleCloseGroupModal}
           onReserve={(id) => void handleReserve(id)}
           onUnreserve={(id) => void handleUnreserve(id)}
         />
