@@ -1,17 +1,21 @@
 import {
   ApiError,
   type AdminItemDto,
+  type AdminItemGroupDto,
+  type CreateGroupInput,
   type CreateItemInput,
   type CreateViewInput,
   type MoneyDto,
   type PreviewItemDto,
+  type UpdateGroupInput,
   type UpdateItemInput,
   type ViewConfigDto,
   type ViewSelectionMode,
 } from './api';
 
-// Constants mirroring ADR 0003 and backend validation rules.
+// Constants mirroring ADR 0003, ADR 0009, and backend validation rules.
 export const MAX_ITEM_NAME_LENGTH = 200;
+export const MAX_GROUP_NAME_LENGTH = 120;
 export const MAX_VIEW_NAME_LENGTH = 120;
 export const MAX_DESCRIPTION_LENGTH = 4000;
 export const MAX_URL_LENGTH = 2048;
@@ -32,6 +36,7 @@ const TAG_PATTERN = /^[\p{L}\p{N}_-]+$/u;
 
 export type LedgerStatusTab = 'active' | 'archived' | 'all';
 export type ItemImageTab = 'upload' | 'url';
+export type GroupCoverMode = 'auto' | 'item' | 'custom';
 
 export type ItemFieldErrorCode =
   | 'required'
@@ -49,6 +54,7 @@ export interface ItemFormValues {
   priceAmount: string;
   priceCurrency: string;
   tagsInput: string;
+  groupId: string;
   imageTab: ItemImageTab;
   imageUrl: string;
 }
@@ -56,6 +62,26 @@ export interface ItemFormValues {
 export type ItemFormErrors = Partial<
   Record<'name' | 'description' | 'link' | 'priceAmount' | 'priceCurrency' | 'tags' | 'imageUrl', ItemFieldErrorCode>
 >;
+
+export type GroupFieldErrorCode = 'required' | 'tooLong' | 'invalidUrl';
+
+export interface GroupFormValues {
+  name: string;
+  description: string;
+  itemIds: string[];
+  coverMode: GroupCoverMode;
+  coverItemId: string;
+  coverImageTab: ItemImageTab;
+  coverImageUrl: string;
+}
+
+export type GroupFormErrors = Partial<
+  Record<'name' | 'description' | 'coverImageUrl', GroupFieldErrorCode>
+>;
+
+export type AdminLedgerEntry =
+  | { kind: 'item'; item: AdminItemDto }
+  | { kind: 'group'; group: AdminItemGroupDto; items: AdminItemDto[] };
 
 export type ViewFieldErrorCode =
   | 'required'
@@ -92,6 +118,11 @@ export function isUnauthorizedError(err: unknown): boolean {
 // ADR 0004: DELETE /api/admin/items/:id returns 409 ITEM_RESERVED when force is not set.
 export function isItemReservedError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 409 && err.code === 'ITEM_RESERVED';
+}
+
+// ADR 0009: POST/PATCH /api/admin/groups and items return 409 GROUP_RESERVATION_CONFLICT (no force override).
+export function isGroupReservationConflictError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 409 && err.code === 'GROUP_RESERVATION_CONFLICT';
 }
 
 export function parseTagsInput(raw: string): { tags: string[]; invalidTags: string[] } {
@@ -224,6 +255,7 @@ export function itemToFormValues(
       priceAmount: '',
       priceCurrency: defaultCurrency,
       tagsInput: '',
+      groupId: '',
       imageTab: 'upload',
       imageUrl: '',
     };
@@ -236,6 +268,7 @@ export function itemToFormValues(
     priceAmount: item.price !== null ? String(item.price.amount) : '',
     priceCurrency: item.price !== null ? item.price.currency : defaultCurrency,
     tagsInput: item.tags.join(', '),
+    groupId: item.groupId ?? '',
     imageTab: item.image?.kind === 'url' ? 'url' : 'upload',
     imageUrl: item.image?.kind === 'url' ? item.image.url : '',
   };
@@ -295,6 +328,8 @@ export function validateAndBuildItemPayload(
       ? { amount: parsedPrice, currency: priceCurrency }
       : null;
 
+  const normalizedGroupId = values.groupId.trim();
+
   if (mode === 'create') {
     const payload: CreateItemInput = {
       name,
@@ -310,6 +345,9 @@ export function validateAndBuildItemPayload(
     if (values.imageTab === 'url' && trimmedImageUrl.length > 0) {
       payload.imageUrl = trimmedImageUrl;
     }
+    if (normalizedGroupId.length > 0) {
+      payload.groupId = normalizedGroupId;
+    }
     return { ok: true, payload };
   }
 
@@ -319,6 +357,7 @@ export function validateAndBuildItemPayload(
     link: trimmedLink.length > 0 ? trimmedLink : null,
     price,
     tags,
+    groupId: normalizedGroupId.length > 0 ? normalizedGroupId : null,
   };
 
   if (values.imageTab === 'url') {
@@ -326,6 +365,208 @@ export function validateAndBuildItemPayload(
       payload.imageUrl = trimmedImageUrl;
     } else if (existingItem?.image?.kind === 'url') {
       payload.imageUrl = null;
+    }
+  }
+
+  return { ok: true, payload };
+}
+
+// DESIGN.md §5.3 & ADR 0009: cluster grouped items strictly adjacent at their first member's ledger position.
+export function buildAdminLedgerEntries(
+  items: readonly AdminItemDto[],
+  groups: readonly AdminItemGroupDto[],
+  includeEmptyGroups: boolean,
+): AdminLedgerEntry[] {
+  const groupsById = new Map(groups.map((group) => [group.id, group]));
+  const bucketsByGroupId = new Map<string, { kind: 'group'; group: AdminItemGroupDto; items: AdminItemDto[] }>();
+  const entries: AdminLedgerEntry[] = [];
+
+  for (const item of items) {
+    const group = item.groupId !== null ? groupsById.get(item.groupId) : undefined;
+    if (group === undefined) {
+      entries.push({ kind: 'item', item });
+      continue;
+    }
+    const existing = bucketsByGroupId.get(group.id);
+    if (existing !== undefined) {
+      existing.items.push(item);
+      continue;
+    }
+    const bucket: { kind: 'group'; group: AdminItemGroupDto; items: AdminItemDto[] } = {
+      kind: 'group',
+      group,
+      items: [item],
+    };
+    bucketsByGroupId.set(group.id, bucket);
+    entries.push(bucket);
+  }
+
+  if (includeEmptyGroups) {
+    for (const group of groups) {
+      if (group.itemIds.length === 0 && !bucketsByGroupId.has(group.id)) {
+        entries.push({ kind: 'group', group, items: [] });
+      }
+    }
+  }
+
+  return entries;
+}
+
+// ADR 0009: deterministic auto single-cover fallback picks the newest member (createdAt DESC, id ASC) with an image.
+export function findAutoCoverItem(items: readonly AdminItemDto[]): AdminItemDto | null {
+  const candidates = items
+    .filter((item) => item.image !== null)
+    .sort((a, b) => {
+      if (a.createdAt !== b.createdAt) {
+        return a.createdAt > b.createdAt ? -1 : 1;
+      }
+      return compareLex(a.id, b.id);
+    });
+  return candidates[0] ?? null;
+}
+
+export function groupToFormValues(group: AdminItemGroupDto | null): GroupFormValues {
+  if (group === null) {
+    return {
+      name: '',
+      description: '',
+      itemIds: [],
+      coverMode: 'auto',
+      coverItemId: '',
+      coverImageTab: 'upload',
+      coverImageUrl: '',
+    };
+  }
+
+  if (group.coverImage !== null) {
+    return {
+      name: group.name,
+      description: group.description,
+      itemIds: [...group.itemIds],
+      coverMode: 'custom',
+      coverItemId: '',
+      coverImageTab: group.coverImage.kind === 'url' ? 'url' : 'upload',
+      coverImageUrl: group.coverImage.kind === 'url' ? group.coverImage.url : '',
+    };
+  }
+
+  if (group.coverItemId !== null) {
+    return {
+      name: group.name,
+      description: group.description,
+      itemIds: [...group.itemIds],
+      coverMode: 'item',
+      coverItemId: group.coverItemId,
+      coverImageTab: 'upload',
+      coverImageUrl: '',
+    };
+  }
+
+  return {
+    name: group.name,
+    description: group.description,
+    itemIds: [...group.itemIds],
+    coverMode: 'auto',
+    coverItemId: '',
+    coverImageTab: 'upload',
+    coverImageUrl: '',
+  };
+}
+
+export function toggleGroupMemberItem(values: GroupFormValues, itemId: string): GroupFormValues {
+  const exists = values.itemIds.includes(itemId);
+  if (exists) {
+    return {
+      ...values,
+      itemIds: values.itemIds.filter((id) => id !== itemId),
+      coverItemId: values.coverItemId === itemId ? '' : values.coverItemId,
+    };
+  }
+  return {
+    ...values,
+    itemIds: [...values.itemIds, itemId],
+  };
+}
+
+// ADR 0009: never emit simultaneous non-null coverItemId and coverImageUrl.
+export function validateAndBuildGroupPayload(
+  values: GroupFormValues,
+  mode: 'create' | 'edit',
+  existingGroup: AdminItemGroupDto | null,
+):
+  | { ok: true; payload: CreateGroupInput | UpdateGroupInput }
+  | { ok: false; errors: GroupFormErrors } {
+  const errors: GroupFormErrors = {};
+
+  const name = values.name.trim();
+  if (name.length === 0) {
+    errors.name = 'required';
+  } else if (name.length > MAX_GROUP_NAME_LENGTH) {
+    errors.name = 'tooLong';
+  }
+
+  if (values.description.length > MAX_DESCRIPTION_LENGTH) {
+    errors.description = 'tooLong';
+  }
+
+  const trimmedCoverUrl = values.coverImageUrl.trim();
+  if (
+    values.coverMode === 'custom' &&
+    values.coverImageTab === 'url' &&
+    trimmedCoverUrl.length > 0 &&
+    !isValidHttpUrl(trimmedCoverUrl)
+  ) {
+    errors.coverImageUrl = 'invalidUrl';
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { ok: false, errors };
+  }
+
+  const itemIds = [...new Set(values.itemIds)].sort(compareLex);
+  const memberSet = new Set(itemIds);
+  const selectedCoverItemId =
+    values.coverItemId.trim().length > 0 && memberSet.has(values.coverItemId.trim())
+      ? values.coverItemId.trim()
+      : null;
+
+  if (mode === 'create') {
+    const payload: CreateGroupInput = {
+      name,
+      description: values.description,
+      itemIds,
+    };
+    if (values.coverMode === 'item' && selectedCoverItemId !== null) {
+      payload.coverItemId = selectedCoverItemId;
+    } else if (
+      values.coverMode === 'custom' &&
+      values.coverImageTab === 'url' &&
+      trimmedCoverUrl.length > 0
+    ) {
+      payload.coverImageUrl = trimmedCoverUrl;
+    }
+    return { ok: true, payload };
+  }
+
+  const payload: UpdateGroupInput = {
+    name,
+    description: values.description,
+    itemIds,
+  };
+
+  if (values.coverMode === 'auto') {
+    payload.coverItemId = null;
+    payload.coverImageUrl = null;
+  } else if (values.coverMode === 'item') {
+    payload.coverItemId = selectedCoverItemId;
+    if (selectedCoverItemId === null) {
+      payload.coverImageUrl = null;
+    }
+  } else if (values.coverImageTab === 'url') {
+    if (trimmedCoverUrl.length > 0) {
+      payload.coverImageUrl = trimmedCoverUrl;
+    } else if (existingGroup?.coverImage?.kind === 'url') {
+      payload.coverImageUrl = null;
     }
   }
 

@@ -4,6 +4,8 @@ import { LangToggle, ModeToggle } from '../components/LangModeToggles';
 import { AdminLoginView } from '../components/admin/AdminLoginView';
 import { DeleteGuardModal } from '../components/admin/DeleteGuardModal';
 import { FxStatusStrip } from '../components/admin/FxStatusStrip';
+import { GroupDeleteModal } from '../components/admin/GroupDeleteModal';
+import { GroupFormModal } from '../components/admin/GroupFormModal';
 import { ItemFormModal } from '../components/admin/ItemFormModal';
 import { ItemsLedger } from '../components/admin/ItemsLedger';
 import { ViewBuilder } from '../components/admin/ViewBuilder';
@@ -12,18 +14,21 @@ import { ViewsLedger } from '../components/admin/ViewsLedger';
 import {
   ApiError,
   archiveAdminItem,
+  deleteAdminGroup,
   deleteAdminItem,
   deleteAdminView,
   fetchAdminCurrencies,
   fetchAdminItems,
   fetchAdminSession,
   fetchAdminViews,
+  listAdminGroups,
   loginAdmin,
   logoutAdmin,
   refreshAdminCurrencies,
   restoreAdminItem,
   type AdminCurrenciesResponse,
   type AdminItemDto,
+  type AdminItemGroupDto,
   type ViewConfigDto,
 } from '../lib/api';
 import {
@@ -87,16 +92,22 @@ export function AdminPage({
     () => catalogTagsSource.filter((item) => item.archivedAt === null),
     [catalogTagsSource],
   );
+  const [groups, setGroups] = useState<AdminItemGroupDto[]>([]);
   const [views, setViews] = useState<ViewConfigDto[]>([]);
   const [viewsLoading, setViewsLoading] = useState(false);
   const [currencies, setCurrencies] = useState<AdminCurrenciesResponse | null>(null);
   const [fxRefreshing, setFxRefreshing] = useState(false);
   const [fxError, setFxError] = useState<string | null>(null);
 
-  // Item/view modals & builder state.
+  // Item/group/view modals & builder state.
   const [pendingItemIds, setPendingItemIds] = useState<ReadonlySet<string>>(() => new Set());
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<AdminItemDto | null>(null);
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<AdminItemGroupDto | null>(null);
+  const [deletingGroup, setDeletingGroup] = useState<AdminItemGroupDto | null>(null);
+  const [deleteGroupPending, setDeleteGroupPending] = useState(false);
+  const [deleteGroupError, setDeleteGroupError] = useState<string | null>(null);
   const [guardItem, setGuardItem] = useState<AdminItemDto | null>(null);
   const [guardPending, setGuardPending] = useState(false);
   const [guardError, setGuardError] = useState<string | null>(null);
@@ -122,6 +133,7 @@ export function AdminPage({
   const clearAdminData = useCallback(() => {
     setLedgerItems([]);
     setCatalogTagsSource([]);
+    setGroups([]);
     setViews([]);
     setCurrencies(null);
     setFxError(null);
@@ -130,6 +142,11 @@ export function AdminPage({
     setSigningOut(false);
     setItemModalOpen(false);
     setEditingItem(null);
+    setGroupModalOpen(false);
+    setEditingGroup(null);
+    setDeletingGroup(null);
+    setDeleteGroupPending(false);
+    setDeleteGroupError(null);
     setGuardItem(null);
     setGuardError(null);
     setBuilderOpen(false);
@@ -168,8 +185,9 @@ export function AdminPage({
     async (signal?: AbortSignal) => {
       setViewsLoading(true);
       try {
-        const [allItemsRes, viewsRes, fxRes] = await Promise.all([
+        const [allItemsRes, groupsRes, viewsRes, fxRes] = await Promise.all([
           fetchAdminItems({ includeArchived: true }, signal),
+          listAdminGroups(signal),
           fetchAdminViews(signal),
           fetchAdminCurrencies(signal),
         ]);
@@ -177,6 +195,7 @@ export function AdminPage({
           return;
         }
         setCatalogTagsSource(allItemsRes.items);
+        setGroups(groupsRes.groups);
         setViews(viewsRes.views);
         setCurrencies(fxRes);
         setFxError(null);
@@ -201,11 +220,13 @@ export function AdminPage({
 
   const refreshCatalogAndViews = useCallback(async () => {
     try {
-      const [allItemsRes, viewsRes] = await Promise.all([
+      const [allItemsRes, groupsRes, viewsRes] = await Promise.all([
         fetchAdminItems({ includeArchived: true }),
+        listAdminGroups(),
         fetchAdminViews(),
       ]);
       setCatalogTagsSource(allItemsRes.items);
+      setGroups(groupsRes.groups);
       setViews(viewsRes.views);
       setCatalogError(null);
     } catch (err) {
@@ -452,6 +473,56 @@ export function AdminPage({
     [onToast, refreshCatalogAndViews],
   );
 
+  const handleGroupPersisted = useCallback(() => {
+    setLedgerRefreshSeq((seq) => seq + 1);
+    void refreshCatalogAndViews();
+  }, [refreshCatalogAndViews]);
+
+  const handleGroupSaved = useCallback(
+    (_group: AdminItemGroupDto, created: boolean) => {
+      setGroupModalOpen(false);
+      setEditingGroup(null);
+      onToast(created ? dictRef.current.adminGroupCreatedToast : dictRef.current.adminGroupSavedToast);
+      setLedgerRefreshSeq((seq) => seq + 1);
+      void refreshCatalogAndViews();
+    },
+    [onToast, refreshCatalogAndViews],
+  );
+
+  const handleGroupDeleted = useCallback(
+    (groupId: string) => {
+      setGroupModalOpen(false);
+      setEditingGroup(null);
+      setDeletingGroup(null);
+      setDeleteGroupError(null);
+      setGroups((prev) => prev.filter((group) => group.id !== groupId));
+      onToast(dictRef.current.adminGroupDeletedToast);
+      setLedgerRefreshSeq((seq) => seq + 1);
+      void refreshCatalogAndViews();
+    },
+    [onToast, refreshCatalogAndViews],
+  );
+
+  const handleConfirmDeleteGroup = useCallback(async () => {
+    if (deletingGroup === null) {
+      return;
+    }
+    setDeleteGroupPending(true);
+    setDeleteGroupError(null);
+    try {
+      await deleteAdminGroup(deletingGroup.id);
+      handleGroupDeleted(deletingGroup.id);
+    } catch (err) {
+      if (isUnauthorizedError(err)) {
+        handleUnauthorized();
+        return;
+      }
+      setDeleteGroupError(dictRef.current.actionFailed);
+    } finally {
+      setDeleteGroupPending(false);
+    }
+  }, [deletingGroup, handleGroupDeleted, handleUnauthorized]);
+
   const handleViewSaved = useCallback(
     (view: ViewConfigDto, created: boolean) => {
       setViews((prev) => {
@@ -642,6 +713,8 @@ export function AdminPage({
         <ItemsLedger
           locale={locale}
           items={ledgerItems}
+          catalogItems={catalogTagsSource}
+          groups={groups}
           allTags={allTags}
           loading={ledgerLoading}
           error={ledgerError}
@@ -660,9 +733,21 @@ export function AdminPage({
             setEditingItem(null);
             setItemModalOpen(true);
           }}
+          onNewGroup={() => {
+            setEditingGroup(null);
+            setGroupModalOpen(true);
+          }}
           onEditItem={(item) => {
             setEditingItem(item);
             setItemModalOpen(true);
+          }}
+          onEditGroup={(group) => {
+            setEditingGroup(group);
+            setGroupModalOpen(true);
+          }}
+          onDeleteGroup={(group) => {
+            setDeleteGroupError(null);
+            setDeletingGroup(group);
           }}
           onArchiveToggle={handleArchiveToggle}
           onDeleteItem={handleDeleteItem}
@@ -672,6 +757,7 @@ export function AdminPage({
           key={builderKey}
           initialView={editingView}
           activeCatalog={activeCatalog}
+          groups={groups}
           fxRates={currencies?.rates ?? {}}
           currencyOptions={currencyOptions}
           locale={locale}
@@ -709,6 +795,7 @@ export function AdminPage({
       {itemModalOpen ? (
         <ItemFormModal
           initialItem={editingItem}
+          groups={groups}
           currencyOptions={currencyOptions}
           locale={locale}
           onClose={() => {
@@ -718,6 +805,37 @@ export function AdminPage({
           onSaved={handleItemSaved}
           onItemPersisted={handleItemPersisted}
           onUnauthorized={handleUnauthorized}
+        />
+      ) : null}
+
+      {groupModalOpen ? (
+        <GroupFormModal
+          initialGroup={editingGroup}
+          catalogItems={catalogTagsSource}
+          allGroups={groups}
+          locale={locale}
+          onClose={() => {
+            setGroupModalOpen(false);
+            setEditingGroup(null);
+          }}
+          onSaved={handleGroupSaved}
+          onGroupPersisted={handleGroupPersisted}
+          onDeleted={handleGroupDeleted}
+          onUnauthorized={handleUnauthorized}
+        />
+      ) : null}
+
+      {deletingGroup !== null ? (
+        <GroupDeleteModal
+          group={deletingGroup}
+          locale={locale}
+          pending={deleteGroupPending}
+          error={deleteGroupError}
+          onClose={() => {
+            setDeletingGroup(null);
+            setDeleteGroupError(null);
+          }}
+          onConfirm={handleConfirmDeleteGroup}
         />
       ) : null}
 

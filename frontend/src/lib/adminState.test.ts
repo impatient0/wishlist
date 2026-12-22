@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, type AdminItemDto, type ViewConfigDto } from './api';
+import { ApiError, type AdminItemDto, type AdminItemGroupDto, type ViewConfigDto } from './api';
 import {
   MAX_IMAGE_BYTES,
+  buildAdminLedgerEntries,
   buildCurrencyOptions,
   collectAdminTags,
   evaluateViewPreviewDraft,
   filterLedgerItemsByStatus,
+  findAutoCoverItem,
+  groupToFormValues,
+  isGroupReservationConflictError,
   isItemReservedError,
   isUnauthorizedError,
   isViewDraftRuleDirty,
@@ -16,7 +20,9 @@ import {
   switchViewSelectionMode,
   toggleExcludedItem,
   toggleFilterTagToken,
+  toggleGroupMemberItem,
   toggleIncludedItem,
+  validateAndBuildGroupPayload,
   validateAndBuildItemPayload,
   validateAndBuildViewPayload,
   validateImageFile,
@@ -30,7 +36,22 @@ function makeItem(overrides: Partial<AdminItemDto> & { id: string; name: string 
     price: null,
     tags: [],
     image: null,
+    groupId: null,
     archivedAt: null,
+    createdAt: '2026-12-20T10:00:00.000Z',
+    updatedAt: '2026-12-20T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeGroup(
+  overrides: Partial<AdminItemGroupDto> & { id: string; name: string },
+): AdminItemGroupDto {
+  return {
+    description: '',
+    coverItemId: null,
+    coverImage: null,
+    itemIds: [],
     createdAt: '2026-12-20T10:00:00.000Z',
     updatedAt: '2026-12-20T10:00:00.000Z',
     ...overrides,
@@ -46,6 +67,14 @@ describe('admin error helpers', () => {
     expect(isItemReservedError(new ApiError(409, 'ITEM_RESERVED', 'reserved'))).toBe(true);
     expect(isItemReservedError(new ApiError(409, 'ALREADY_RESERVED', 'other'))).toBe(false);
     expect(isItemReservedError(new ApiError(404, 'ITEM_RESERVED', 'wrong status'))).toBe(false);
+
+    expect(
+      isGroupReservationConflictError(new ApiError(409, 'GROUP_RESERVATION_CONFLICT', 'conflict')),
+    ).toBe(true);
+    expect(isGroupReservationConflictError(new ApiError(409, 'ITEM_RESERVED', 'other'))).toBe(false);
+    expect(
+      isGroupReservationConflictError(new ApiError(400, 'GROUP_RESERVATION_CONFLICT', 'bad status')),
+    ).toBe(false);
   });
 });
 
@@ -165,6 +194,7 @@ describe('item validation and payload builder', () => {
         link: null,
         price: null,
         tags: [],
+        groupId: null,
       },
     });
 
@@ -188,7 +218,44 @@ describe('item validation and payload builder', () => {
         link: null,
         price: null,
         tags: [],
+        groupId: null,
         imageUrl: null,
+      },
+    });
+  });
+
+  it('includes groupId when joining, switching, or leaving a group', () => {
+    const createWithGroup = validateAndBuildItemPayload(
+      { ...itemToFormValues(null, 'USD'), name: 'Keychron', groupId: 'grp-1' },
+      'create',
+      null,
+    );
+    expect(createWithGroup).toEqual({
+      ok: true,
+      payload: {
+        name: 'Keychron',
+        description: '',
+        tags: [],
+        groupId: 'grp-1',
+      },
+    });
+
+    const existing = makeItem({ id: 'i1', name: 'Keychron', groupId: 'grp-1' });
+    expect(itemToFormValues(existing, 'USD').groupId).toBe('grp-1');
+    const leaveGroup = validateAndBuildItemPayload(
+      { ...itemToFormValues(existing, 'USD'), groupId: '' },
+      'edit',
+      existing,
+    );
+    expect(leaveGroup).toEqual({
+      ok: true,
+      payload: {
+        name: 'Keychron',
+        description: '',
+        link: null,
+        price: null,
+        tags: [],
+        groupId: null,
       },
     });
   });
@@ -202,6 +269,7 @@ describe('item validation and payload builder', () => {
         priceAmount: '-10',
         priceCurrency: 'RUB',
         tagsInput: 'valid, bad!tag',
+        groupId: '',
         imageTab: 'url',
         imageUrl: 'ftp://example.com/pic.jpg',
       },
@@ -488,5 +556,206 @@ describe('view builder state and live draft preview', () => {
         hasServerItems: false,
       }),
     ).toBe('loading');
+  });
+});
+
+describe('admin group ledger clustering and form state (ADR 0009)', () => {
+  const sampleImage = {
+    kind: 'url' as const,
+    url: 'https://example.com/kb.jpg',
+    width: null,
+    height: null,
+    bgColor: null,
+    contentBox: null,
+  };
+
+  it('clusters grouped items strictly adjacent at the first member position', () => {
+    const group = makeGroup({ id: 'grp-kb', name: 'Keyboards', itemIds: ['kb-1', 'kb-2', 'kb-3'] });
+    const emptyGroup = makeGroup({ id: 'grp-empty', name: 'Audio', itemIds: [] });
+    const items = [
+      makeItem({ id: 'kb-3', name: 'Mode', groupId: 'grp-kb' }),
+      makeItem({ id: 'kettle', name: 'Kettle', groupId: null }),
+      makeItem({ id: 'kb-1', name: 'Keychron', groupId: 'grp-kb' }),
+      makeItem({ id: 'book', name: 'Book', groupId: null }),
+      makeItem({ id: 'kb-2', name: 'HHKB', groupId: 'grp-kb' }),
+      makeItem({ id: 'orphan', name: 'Orphan', groupId: 'missing-group' }),
+    ];
+
+    const entries = buildAdminLedgerEntries(items, [group, emptyGroup], true);
+    expect(entries.map((entry) => (entry.kind === 'group' ? `group:${entry.group.id}` : `item:${entry.item.id}`))).toEqual([
+      'group:grp-kb',
+      'item:kettle',
+      'item:book',
+      'item:orphan',
+      'group:grp-empty',
+    ]);
+    expect(entries[0]?.kind === 'group' ? entries[0].items.map((i) => i.id) : []).toEqual([
+      'kb-3',
+      'kb-1',
+      'kb-2',
+    ]);
+
+    const filteredEntries = buildAdminLedgerEntries(items, [group, emptyGroup], false);
+    expect(filteredEntries.some((entry) => entry.kind === 'group' && entry.group.id === 'grp-empty')).toBe(false);
+  });
+
+  it('picks the newest item with an image as the auto cover fallback', () => {
+    const items = [
+      makeItem({ id: 'a', name: 'Old photo', image: sampleImage, createdAt: '2026-12-01T00:00:00.000Z' }),
+      makeItem({ id: 'b', name: 'Newest no photo', image: null, createdAt: '2026-12-20T00:00:00.000Z' }),
+      makeItem({ id: 'c', name: 'New photo B', image: sampleImage, createdAt: '2026-12-15T00:00:00.000Z' }),
+      makeItem({ id: 'd', name: 'New photo A', image: sampleImage, createdAt: '2026-12-15T00:00:00.000Z' }),
+    ];
+    expect(findAutoCoverItem(items)?.id).toBe('c');
+    expect(findAutoCoverItem([items[1]!])).toBeNull();
+  });
+
+  it('maps group cover modes and clears coverItemId when unchecking that member', () => {
+    const auto = makeGroup({ id: 'g1', name: 'Auto', itemIds: ['a'] });
+    expect(groupToFormValues(auto).coverMode).toBe('auto');
+
+    const itemCover = makeGroup({ id: 'g2', name: 'Item', itemIds: ['a', 'b'], coverItemId: 'a' });
+    const itemValues = groupToFormValues(itemCover);
+    expect(itemValues.coverMode).toBe('item');
+    expect(itemValues.coverItemId).toBe('a');
+    expect(toggleGroupMemberItem(itemValues, 'a')).toMatchObject({
+      itemIds: ['b'],
+      coverItemId: '',
+    });
+
+    const uploadCover = makeGroup({
+      id: 'g3',
+      name: 'Upload',
+      coverImage: { ...sampleImage, kind: 'upload', url: '/uploads/x.webp' },
+    });
+    expect(groupToFormValues(uploadCover)).toMatchObject({
+      coverMode: 'custom',
+      coverImageTab: 'upload',
+      coverImageUrl: '',
+    });
+
+    const urlCover = makeGroup({ id: 'g4', name: 'URL', coverImage: sampleImage });
+    expect(groupToFormValues(urlCover)).toMatchObject({
+      coverMode: 'custom',
+      coverImageTab: 'url',
+      coverImageUrl: 'https://example.com/kb.jpg',
+    });
+  });
+
+  it('builds group payloads without simultaneous non-null coverItemId and coverImageUrl', () => {
+    expect(
+      validateAndBuildGroupPayload(
+        { ...groupToFormValues(null), name: '  ', coverMode: 'custom', coverImageTab: 'url', coverImageUrl: 'ftp://bad' },
+        'create',
+        null,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: { name: 'required', coverImageUrl: 'invalidUrl' },
+    });
+
+    const createdItemCover = validateAndBuildGroupPayload(
+      {
+        name: ' Keyboards ',
+        description: 'Pick one',
+        itemIds: ['b', 'a', 'a'],
+        coverMode: 'item',
+        coverItemId: 'a',
+        coverImageTab: 'url',
+        coverImageUrl: 'https://example.com/ignored.jpg',
+      },
+      'create',
+      null,
+    );
+    expect(createdItemCover).toEqual({
+      ok: true,
+      payload: {
+        name: 'Keyboards',
+        description: 'Pick one',
+        itemIds: ['a', 'b'],
+        coverItemId: 'a',
+      },
+    });
+
+    const existingUrl = makeGroup({ id: 'g1', name: 'Keyboards', itemIds: ['a'], coverImage: sampleImage });
+    expect(
+      validateAndBuildGroupPayload(
+        { ...groupToFormValues(existingUrl), coverMode: 'auto' },
+        'edit',
+        existingUrl,
+      ),
+    ).toEqual({
+      ok: true,
+      payload: {
+        name: 'Keyboards',
+        description: '',
+        itemIds: ['a'],
+        coverItemId: null,
+        coverImageUrl: null,
+      },
+    });
+
+    expect(
+      validateAndBuildGroupPayload(
+        {
+          ...groupToFormValues(existingUrl),
+          coverMode: 'item',
+          coverItemId: 'a',
+        },
+        'edit',
+        existingUrl,
+      ),
+    ).toEqual({
+      ok: true,
+      payload: {
+        name: 'Keyboards',
+        description: '',
+        itemIds: ['a'],
+        coverItemId: 'a',
+      },
+    });
+
+    const existingItemCover = makeGroup({ id: 'g2', name: 'Keyboards', itemIds: ['a'], coverItemId: 'a' });
+    expect(
+      validateAndBuildGroupPayload(
+        {
+          ...groupToFormValues(existingItemCover),
+          coverMode: 'custom',
+          coverImageTab: 'url',
+          coverImageUrl: 'https://example.com/custom.jpg',
+        },
+        'edit',
+        existingItemCover,
+      ),
+    ).toEqual({
+      ok: true,
+      payload: {
+        name: 'Keyboards',
+        description: '',
+        itemIds: ['a'],
+        coverImageUrl: 'https://example.com/custom.jpg',
+      },
+    });
+
+    expect(
+      validateAndBuildGroupPayload(
+        {
+          ...groupToFormValues(existingUrl),
+          coverMode: 'custom',
+          coverImageTab: 'url',
+          coverImageUrl: '',
+        },
+        'edit',
+        existingUrl,
+      ),
+    ).toEqual({
+      ok: true,
+      payload: {
+        name: 'Keyboards',
+        description: '',
+        itemIds: ['a'],
+        coverImageUrl: null,
+      },
+    });
   });
 });

@@ -110,9 +110,46 @@ export interface AdminItemDto {
   price: MoneyDto | null;
   tags: string[];
   image: ItemImageDto | null;
+  groupId: string | null;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+// AdminItemGroup wire DTO — NEVER includes reservation status or visitor data (ADR 0004 & ADR 0009).
+export interface AdminItemGroupDto {
+  id: string;
+  name: string;
+  description: string;
+  coverItemId: string | null;
+  coverImage: ItemImageDto | null;
+  itemIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateGroupInput {
+  name: string;
+  description?: string;
+  itemIds?: string[];
+  coverItemId?: string | null;
+  coverImageUrl?: string | null;
+}
+
+export interface UpdateGroupInput {
+  name?: string;
+  description?: string;
+  itemIds?: string[];
+  coverItemId?: string | null;
+  coverImageUrl?: string | null;
+}
+
+export interface AdminGroupsResponse {
+  groups: AdminItemGroupDto[];
+}
+
+export interface AdminGroupResponse {
+  group: AdminItemGroupDto;
 }
 
 export interface ListAdminItemsParams {
@@ -128,6 +165,7 @@ export interface CreateItemInput {
   price?: MoneyDto | null;
   tags?: string[];
   imageUrl?: string | null;
+  groupId?: string | null;
 }
 
 export interface UpdateItemInput {
@@ -137,6 +175,7 @@ export interface UpdateItemInput {
   price?: MoneyDto | null;
   tags?: string[];
   imageUrl?: string | null;
+  groupId?: string | null;
 }
 
 export interface AdminItemsResponse {
@@ -393,6 +432,46 @@ export function uploadAdminItemImage(
 
 export function deleteAdminItemImage(id: string): Promise<AdminItemResponse> {
   return requestJson<AdminItemResponse>(`/api/admin/items/${encodeURIComponent(id)}/image`, {
+    method: 'DELETE',
+  });
+}
+
+// ADR 0009: admin group CRUD & cover endpoints (same-origin CSRF guard matches existing admin mutations).
+export function listAdminGroups(signal?: AbortSignal): Promise<AdminGroupsResponse> {
+  return requestJson<AdminGroupsResponse>('/api/admin/groups', { method: 'GET', signal });
+}
+
+export function createAdminGroup(input: CreateGroupInput): Promise<AdminGroupResponse> {
+  return requestJson<AdminGroupResponse>('/api/admin/groups', jsonRequest('POST', input));
+}
+
+export function updateAdminGroup(
+  id: string,
+  input: UpdateGroupInput,
+): Promise<AdminGroupResponse> {
+  return requestJson<AdminGroupResponse>(
+    `/api/admin/groups/${encodeURIComponent(id)}`,
+    jsonRequest('PATCH', input),
+  );
+}
+
+export function deleteAdminGroup(id: string): Promise<DeleteEntityResponse> {
+  return requestJson<DeleteEntityResponse>(`/api/admin/groups/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function uploadGroupCover(id: string, file: File): Promise<AdminGroupResponse> {
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+  return requestJson<AdminGroupResponse>(`/api/admin/groups/${encodeURIComponent(id)}/cover`, {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export function deleteGroupCover(id: string): Promise<AdminGroupResponse> {
+  return requestJson<AdminGroupResponse>(`/api/admin/groups/${encodeURIComponent(id)}/cover`, {
     method: 'DELETE',
   });
 }
